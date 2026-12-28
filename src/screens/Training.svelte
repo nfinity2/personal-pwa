@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import Badminton from '../components/training/Badminton.svelte'
+  import CustomSheet from '../components/training/CustomSheet.svelte'
   import ExerciseBlock from '../components/training/ExerciseBlock.svelte'
   import ExerciseEditor from '../components/training/ExerciseEditor.svelte'
   import ProgramSheet from '../components/training/ProgramSheet.svelte'
@@ -18,6 +19,7 @@
   let day = $state<string | null>(null)
   let editorOpen = $state(false)
   let programOpen = $state(false)
+  let customOpen = $state(false)
 
   const data = live(async () => ({
     days: (await db.trainingDays.toArray()).sort(byDayOrder),
@@ -108,6 +110,11 @@
     <p class="empty muted">Selles päevas pole harjutusi.</p>
   {/each}
 
+  <button type="button" class="btn custom" onclick={() => (customOpen = true)}>Lisa oma harjutus</button>
+  {#if customOpen}
+    <CustomSheet day={current} {today} onclose={() => (customOpen = false)} onlogged={() => day && choose(day)} />
+  {/if}
+
   <Badminton {today} />
 
   {#if editorOpen}
@@ -132,5 +139,6 @@
   @media (max-width: 359px) {
     .days button { font-size: 15px; padding: 0; }
   }
+  .custom { margin-top: 20px; }
   .empty { margin-top: 24px; }
 </style>

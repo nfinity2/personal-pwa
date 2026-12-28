@@ -6,7 +6,7 @@ import { PROGRAMS, programRows } from '../src/lib/db/programs'
 import { TABLES, type SetLog } from '../src/lib/db/schema'
 import { addRest, formatClock, restEnd, secondsLeft, startRest, stopRest, unlockAudio, beep } from '../src/lib/restTimer'
 import {
-  addBadminton, addDay, addExercise, applyProgram, byDayOrder, renameDay, setDayArchived, deleteSet, lastSession, loadSuggestedDay, moveExercise, parseExercise,
+  logCustom, parseCustom, parseMinutes, addBadminton, addDay, addExercise, applyProgram, byDayOrder, renameDay, setDayArchived, deleteSet, lastSession, loadSuggestedDay, moveExercise, parseExercise,
   parseReps, parseWeight, prefill, saveSet, setArchived, stepWeight, suggestedDay, suggestedWeight,
   updateExercise, type Session,
 } from '../src/lib/training'
@@ -44,6 +44,31 @@ describe('suggestedDay', () => {
     expect(await loadSuggestedDay(db, '2026-12-28')).toMatchObject({ day: { id: 'lower' }, loggedToday: false })
     expect(await loadSuggestedDay(db, '2026-12-20')).toMatchObject({ day: { id: 'back' }, loggedToday: true })
   })
+})
+
+describe('own entries', () => {
+  it('reads the form', () => {
+    expect(parseCustom({ name: ' Kelk ', sets: '3', reps: '12', weight: '' })).toEqual({ entry: { name: 'Kelk', sets: 3, reps: 12, weightKg: 0 } })
+    expect(parseCustom({ name: 'Kelk', sets: '3', reps: '12', weight: '42,5' })).toMatchObject({ entry: { weightKg: 42.5 } })
+    for (const bad of [{ name: '' }, { sets: '11' }, { sets: '' }, { reps: '0' }, { weight: 'x' }])
+      expect(parseCustom({ name: 'Kelk', sets: '3', reps: '12', weight: '', ...bad })).toHaveProperty('error')
+  })
+
+  it('creates the exercise once, appends sets and restores a hidden one', async () => {
+    const own = () => db.exercises.filter((e) => e.name === 'Kelk').toArray()
+    await logCustom(db, 'chest', '2026-12-28', { name: 'Kelk', sets: 2, reps: 12, weightKg: 0 })
+    await setArchived(db, (await own())[0]!.id, true)
+    await logCustom(db, 'chest', '2026-12-28', { name: 'kelk', sets: 1, reps: 8, weightKg: 40 })
+    const [exercise, ...rest] = await own()
+    expect(rest).toEqual([])
+    expect(exercise).toMatchObject({ archived: false, incrementKg: 2.5, order: 4, sets: 2 })
+    expect(TABLES.exercises!.isValid({ ...exercise! })).toBe(true)
+    const sets = await db.setLogs.where('exerciseId').equals(exercise!.id).sortBy('setIndex')
+    expect(sets.map((s) => [s.setIndex, s.weightKg, s.reps])).toEqual([[0, 0, 12], [1, 0, 12], [2, 40, 8]])
+  })
+
+  it.each([['75', 75], ['1:15', 75], ['1 h 15 min', 75], ['1,5 h', 90], ['45 min', 45], ['0', null], ['601', null], ['x', null], ['', null]])(
+    'minutes %s', (text, n) => expect(parseMinutes(text)).toBe(n))
 })
 
 describe('programs', () => {

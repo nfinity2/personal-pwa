@@ -250,7 +250,66 @@ export function setArchived(db: AppDb, id: string, archived: boolean): Promise<v
   })
 }
 
+// ---- Own exercise, logged in one go ----
+
+export interface CustomEntry {
+  name: string
+  sets: number
+  reps: number
+  weightKg: number
+}
+
+export function parseCustom(form: Record<'name' | 'sets' | 'reps' | 'weight', string>): { entry: CustomEntry } | { error: string } {
+  const name = form.name.trim()
+  if (!name) return { error: 'Kirjuta harjutuse nimi.' }
+  const sets = parseReps(form.sets)
+  if (sets === null || sets > 10) return { error: 'Seeriaid peab olema 1–10.' }
+  const reps = parseReps(form.reps)
+  if (reps === null) return { error: 'Sisesta korduste arv.' }
+  const weightKg = form.weight.trim() ? parseWeight(form.weight) : 0
+  if (weightKg === null) return { error: 'Sisesta kaal (0–1000, kuni 2 komakohta).' }
+  return { entry: { name, sets, reps, weightKg } }
+}
+
+/** Saves finished sets; a name new to this day becomes one of its exercises. */
+export function logCustom(db: AppDb, day: string, date: string, entry: CustomEntry, now = new Date()): Promise<void> {
+  return db.transaction('rw', db.exercises, db.setLogs, async () => {
+    const lower = entry.name.toLocaleLowerCase('et')
+    const same = (await db.exercises.where('day').equals(day).toArray())
+      .filter((e) => e.name.trim().toLocaleLowerCase('et') === lower)
+    const known = same.find((e) => !e.archived) ?? same[0]
+    const exercise: Exercise = known ?? {
+      id: newId(), day, order: 0, name: entry.name, sets: entry.sets, repMin: entry.reps,
+      repMax: entry.reps + 2, restSec: 120, incrementKg: 0, archived: true,
+    }
+    await db.exercises.put({
+      ...exercise,
+      order: exercise.archived ? await endOrder(db, day) : exercise.order,
+      archived: false,
+      // Zero marks a bodyweight exercise, which this no longer is.
+      incrementKg: exercise.incrementKg || (entry.weightKg > 0 ? 2.5 : 0),
+    })
+    const done = await db.setLogs.where('[exerciseId+date]').equals([exercise.id, date]).toArray()
+    const first = Math.max(-1, ...done.map((s) => s.setIndex)) + 1
+    await db.setLogs.bulkAdd(Array.from({ length: entry.sets }, (_, i) => ({
+      id: newId(), exerciseId: exercise.id, date, setIndex: first + i,
+      weightKg: entry.weightKg, reps: entry.reps, at: now.toISOString(),
+    })))
+  })
+}
+
 // ---- Badminton ----
+
+/** Minutes from "75", "1:15", "1 h 15 min" or "1,5 h"; null outside 1-600. */
+export function parseMinutes(text: string): number | null {
+  const t = text.trim().toLowerCase()
+  const clock = /^(\d{1,2})\s*(?::|h|t)\s*([0-5]?\d)\s*(?:min|m)?$/.exec(t)
+  const hours = /^(\d+(?:[.,]\d+)?)\s*(?:h|t|tundi?)$/.exec(t)
+  const n = clock ? Number(clock[1]) * 60 + Number(clock[2])
+    : hours ? Math.round(parseDecimal(hours[1]!)! * 60)
+    : parseDecimal(t.replace(/\s*min$/, ''))
+  return n !== null && Number.isInteger(n) && n >= 1 && n <= 600 ? n : null
+}
 
 export async function addBadminton(db: AppDb, date: string, minutes: number): Promise<void> {
   await db.badminton.add({ id: newId(), date, minutes })

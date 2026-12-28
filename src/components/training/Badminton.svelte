@@ -3,8 +3,7 @@
   import { db } from '../../lib/db/db'
   import { live } from '../../lib/db/live'
   import type { BadmintonLog } from '../../lib/db/schema'
-  import { parseDecimal } from '../../lib/numbers'
-  import { addBadminton, deleteBadminton, restoreBadminton } from '../../lib/training'
+  import { addBadminton, deleteBadminton, parseMinutes, restoreBadminton } from '../../lib/training'
 
   let { today }: { today: string } = $props()
 
@@ -13,7 +12,9 @@
   // Null follows today, so the default stays right across midnight.
   let picked = $state<string | null>(null)
   const date = $derived(picked ?? today)
+  const options = ['60', '90', '120']
   let minutes = $state('90')
+  let own = $state(false)
   let status = $state<{ text: string; error?: boolean } | null>(null)
   let removed = $state.raw<BadmintonLog | null>(null)
   let busy = $state(false)
@@ -35,9 +36,9 @@
   }
 
   async function add() {
-    const value = parseDecimal(minutes)
-    if (value === null || !Number.isInteger(value) || value < 1 || value > 600) {
-      status = { text: 'Sisesta minutid vahemikus 1–600.', error: true }
+    const value = parseMinutes(minutes)
+    if (value === null) {
+      status = { text: 'Sisesta aeg, näiteks 75 või 1:15 (kuni 10 tundi).', error: true }
       return
     }
     if (!/^\d{4}-\d\d-\d\d$/.test(date)) {
@@ -73,16 +74,21 @@
       oninput={(e) => (picked = e.currentTarget.value === today ? null : e.currentTarget.value)} />
   </label>
   <div class="quick" role="group" aria-label="Kestus">
-    {#each ['60', '90', '120'] as option (option)}
-      <button type="button" aria-pressed={minutes === option} onclick={() => (minutes = option)}>
+    {#each options as option (option)}
+      <button type="button" aria-pressed={!own && minutes === option}
+        onclick={() => { own = false; minutes = option }}>
         {option} min
       </button>
     {/each}
+    <button type="button" aria-pressed={own} onclick={() => { if (!own) minutes = ''; own = true }}>Oma aeg</button>
   </div>
-  <label class="line">
-    Minutid
-    <input type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" bind:value={minutes} />
-  </label>
+  {#if own}
+    <label class="line">
+      Oma aeg
+      <input type="text" autocomplete="off" enterkeyhint="done" placeholder="75 või 1:15" bind:value={minutes}
+        {@attach (input) => input.focus()} />
+    </label>
+  {/if}
   <button type="button" class="btn" disabled={busy} onclick={add}>Lisa sulgpall</button>
   <p class={['small', { error: status?.error }]} role="status">{status?.text ?? ''}</p>
 
@@ -117,9 +123,10 @@
     border-radius: 10px;
     text-align: right;
   }
+  input::placeholder { color: var(--muted); }
   input[type='date'] { appearance: none; -webkit-appearance: none; }
-  .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0; }
-  .quick button { min-height: 48px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
+  .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
+  .quick button { min-height: 48px; padding: 0 2px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
   .quick button[aria-pressed='true'] { background: var(--raised); border-color: var(--accent); color: var(--accent); }
   .btn { margin-top: 8px; }
   p { min-height: 22px; margin-top: 8px; }
