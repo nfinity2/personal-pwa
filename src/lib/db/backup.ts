@@ -1,5 +1,5 @@
 import type { AppDb } from './db'
-import { defaultDays } from './programs'
+import { convertDays, withoutUnusedSeeds } from './oldExercises'
 import { SCHEMA_VERSION, TABLES, type Row } from './schema'
 
 const APP_ID = 'personal-pwa'
@@ -21,8 +21,15 @@ export class BackupError extends Error {
 
 /** Entry n converts the tables of a version n backup to version n + 1. */
 const BACKUP_MIGRATIONS: Record<number, (tables: Backup['tables']) => Backup['tables']> = {
-  // Days were fixed before version 3. Without them the exercises would have no day.
-  2: (tables) => ({ ...tables, trainingDays: defaultDays() as unknown as Row[] }),
+  // Version 4 dropped the ready-made exercises and days.
+  3: (tables) => {
+    const { exercises, setLogs, trainingDays } = tables
+    // A broken file goes on to validation as it is.
+    if (![exercises, setLogs, trainingDays ?? []].every((t) => Array.isArray(t) && t.every(isRecord))) return tables
+    const kept = withoutUnusedSeeds(exercises!, setLogs!)
+    // Version 2 had no days: a missing table stays missing, so the current days are left alone.
+    return { ...tables, exercises: kept, ...(trainingDays && { trainingDays: convertDays(trainingDays, kept) }) }
+  },
 }
 
 const isRecord = (v: unknown): v is Row =>
@@ -57,8 +64,7 @@ export function parseBackup(text: string): Backup {
 
   let source = raw.tables as Backup['tables']
   for (let v = schemaVersion; v < SCHEMA_VERSION; v++)
-    // Version 1 has no exercises, so it must not touch the days either.
-    if (schemaVersion > 1) source = BACKUP_MIGRATIONS[v]?.(source) ?? source
+    source = BACKUP_MIGRATIONS[v]?.(source) ?? source
 
   const tables: Backup['tables'] = {}
   for (const [name, info] of Object.entries(TABLES)) {

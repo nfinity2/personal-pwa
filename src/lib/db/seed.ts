@@ -1,5 +1,4 @@
 import { localDate } from '../dates'
-import { PROGRAMS, programRows } from './programs'
 import type { Ingredient, Package, PantryItem, Recipe, Row } from './schema'
 
 /**
@@ -8,7 +7,6 @@ import type { Ingredient, Package, PantryItem, Recipe, Row } from './schema'
  */
 export function seedRows(): Record<string, Row[]> {
   return {
-    exercises: programRows(PROGRAMS[0]!).exercises,
     ingredients: INGREDIENTS.map(([id, name, unit, , flag]) => ({
       id, name, unit, always: flag === 'always', fresh: flag === 'fresh',
     })) satisfies Ingredient[],

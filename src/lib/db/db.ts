@@ -5,7 +5,7 @@ import {
   type PantryItem, type Recipe, type SetLog, type Settings, type ShoppingItem,
   type StoredImage, type Todo, type TrainingDay, type WeekPlan, type WeightLog,
 } from './schema'
-import { defaultDays } from './programs'
+import { convertDays, withoutUnusedSeeds } from './oldExercises'
 import { seedRows } from './seed'
 
 export class AppDb extends Dexie {
@@ -44,11 +44,17 @@ export class AppDb extends Dexie {
         shopping: 'id',
       })
       .upgrade((tx) => add(tx, seedRows()))
-    this.version(3)
-      .stores({ trainingDays: 'id', weights: 'date', images: 'id' })
-      .upgrade((tx) => add(tx, { trainingDays: defaultDays() }))
+    this.version(3).stores({ trainingDays: 'id', weights: 'date', images: 'id' })
+    this.version(4).stores({}).upgrade(async (tx) => {
+      const all = await tx.table('exercises').toArray()
+      const kept = new Set(withoutUnusedSeeds(all, await tx.table('setLogs').toArray()))
+      const days = convertDays(await tx.table('trainingDays').toArray(), [...kept])
+      await tx.table('trainingDays').clear()
+      await tx.table('trainingDays').bulkAdd(days)
+      await tx.table('exercises').bulkDelete(all.filter((e) => !kept.has(e)).map((e) => e.id))
+    })
     // A new database skips upgrades and only fires populate.
-    this.on('populate', (tx) => add(tx, { ...seedRows(), trainingDays: defaultDays() }))
+    this.on('populate', (tx) => add(tx, seedRows()))
     if (this.verno !== SCHEMA_VERSION) throw new Error('SCHEMA_VERSION is out of date')
   }
 }

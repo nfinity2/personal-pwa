@@ -2,13 +2,13 @@ import 'fake-indexeddb/auto'
 import { get } from 'svelte/store'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDb } from '../src/lib/db/db'
-import { PROGRAMS, programRows } from '../src/lib/db/programs'
 import { TABLES, type SetLog } from '../src/lib/db/schema'
 import { addRest, formatClock, restEnd, secondsLeft, startRest, stopRest, unlockAudio, beep } from '../src/lib/restTimer'
+import { parseStarted } from '../src/lib/started'
 import {
-  logCustom, parseCustom, parseMinutes, addBadminton, addDay, addExercise, applyProgram, byDayOrder, renameDay, setDayArchived, deleteSet, lastSession, loadSuggestedDay, moveExercise, parseExercise,
-  parseReps, parseWeight, prefill, saveSet, setArchived, stepWeight, suggestedDay, suggestedWeight,
-  updateExercise, type Session,
+  addBadminton, deleteSet, exercisesOf, knownExercises, lastSession, loadLastWorkout, logDone, parseEntry, parseExercise,
+  parseMinutes, parseReps, parseWeight, prefill, saveDay, saveSet, setArchived, startExercise, stepWeight, suggestedWeight,
+  type Session,
 } from '../src/lib/training'
 
 let db: AppDb
@@ -24,91 +24,86 @@ const session = (...sets: [number, number][]): Session => ({
   sets: sets.map(([w, r], i) => set('2026-12-20', i, w, r)),
 })
 
-describe('suggestedDay', () => {
-  const at = '2026-12-20T10:00:00.000Z'
-  const days = ['chest', 'back', 'lower', 'upper']
-  it('starts with chest and rotates through the days', () => {
-    expect(suggestedDay([], '2026-12-28', days)).toBe('chest')
-    expect(suggestedDay([{ day: 'chest', date: '2026-12-20', at }], '2026-12-28', days)).toBe('back')
-    expect(suggestedDay([{ day: 'upper', date: '2026-12-20', at }], '2026-12-28', days)).toBe('chest')
-  })
-  it('stays on the day logged today and ignores future dates', () => {
-    const history = [
-      { day: 'lower' as const, date: '2026-12-28', at },
-      { day: 'upper' as const, date: '2027-01-05', at },
-    ]
-    expect(suggestedDay(history, '2026-12-28', days)).toBe('lower')
-  })
-  it('reads the history from the database', async () => {
-    await db.setLogs.bulkAdd([set('2026-12-20', 0, 50, 8, 'back-0'), set('2026-12-10', 0, 50, 8)])
-    expect(await loadSuggestedDay(db, '2026-12-28')).toMatchObject({ day: { id: 'lower' }, loggedToday: false })
-    expect(await loadSuggestedDay(db, '2026-12-20')).toMatchObject({ day: { id: 'back' }, loggedToday: true })
-  })
-})
-
 describe('own entries', () => {
+  const form = { name: ' Kelk ', sets: '3', reps: '12', weight: '' }
+  const entry = { name: 'Kelk', sets: 2, reps: 12, weightKg: 0 }
+
   it('reads the form', () => {
-    expect(parseCustom({ name: ' Kelk ', sets: '3', reps: '12', weight: '' })).toEqual({ entry: { name: 'Kelk', sets: 3, reps: 12, weightKg: 0 } })
-    expect(parseCustom({ name: 'Kelk', sets: '3', reps: '12', weight: '42,5' })).toMatchObject({ entry: { weightKg: 42.5 } })
-    for (const bad of [{ name: '' }, { sets: '11' }, { sets: '' }, { reps: '0' }, { weight: 'x' }])
-      expect(parseCustom({ name: 'Kelk', sets: '3', reps: '12', weight: '', ...bad })).toHaveProperty('error')
+    expect(parseEntry(form, true)).toEqual({ entry: { name: 'Kelk', sets: 3, reps: 12, weightKg: null } })
+    expect(parseEntry({ ...form, weight: '42,5' }, true)).toMatchObject({ entry: { weightKg: 42.5 } })
+    expect(parseEntry({ ...form, reps: '' }, false)).toMatchObject({ entry: { reps: null } })
+    for (const bad of [{ name: '' }, { sets: '11' }, { sets: '' }, { reps: '' }, { reps: '0' }, { weight: 'x' }])
+      expect(parseEntry({ ...form, ...bad }, true)).toHaveProperty('error')
+    expect(parseEntry({ ...form, reps: 'x' }, false)).toHaveProperty('error')
   })
 
   it('creates the exercise once, appends sets and restores a hidden one', async () => {
-    const own = () => db.exercises.filter((e) => e.name === 'Kelk').toArray()
-    await logCustom(db, 'chest', '2026-12-28', { name: 'Kelk', sets: 2, reps: 12, weightKg: 0 })
-    await setArchived(db, (await own())[0]!.id, true)
-    await logCustom(db, 'chest', '2026-12-28', { name: 'kelk', sets: 1, reps: 8, weightKg: 40 })
-    const [exercise, ...rest] = await own()
-    expect(rest).toEqual([])
-    expect(exercise).toMatchObject({ archived: false, incrementKg: 2.5, order: 4, sets: 2 })
-    expect(TABLES.exercises!.isValid({ ...exercise! })).toBe(true)
-    const sets = await db.setLogs.where('exerciseId').equals(exercise!.id).sortBy('setIndex')
+    const id = await logDone(db, '2026-12-28', entry)
+    await setArchived(db, id, true)
+    expect(await logDone(db, '2026-12-28', { name: 'kelk', sets: 1, reps: 8, weightKg: 40 })).toBe(id)
+    const exercise = (await db.exercises.get(id))!
+    expect(await db.exercises.count()).toBe(1)
+    expect(exercise).toMatchObject({ name: 'Kelk', archived: false, incrementKg: 2.5, sets: 1 })
+    expect(TABLES.exercises!.isValid({ ...exercise })).toBe(true)
+    const sets = await db.setLogs.where('exerciseId').equals(id).sortBy('setIndex')
     expect(sets.map((s) => [s.setIndex, s.weightKg, s.reps])).toEqual([[0, 0, 12], [1, 0, 12], [2, 40, 8]])
+  })
+
+  it('asks for a forgotten weight and changes nothing', async () => {
+    const id = await logDone(db, '2026-12-28', { ...entry, weightKg: 40 })
+    await expect(logDone(db, '2026-12-28', { ...entry, sets: 5, weightKg: null })).rejects.toThrow('kaal')
+    expect([await db.setLogs.count(), (await db.exercises.get(id))!.sets]).toEqual([2, 2])
+    await logDone(db, '2026-12-28', { ...entry, name: 'Kätekõverdused', reps: 150, weightKg: null })
+    expect(await db.setLogs.filter((l) => l.weightKg === 0).count()).toBe(2)
+    expect(await db.exercises.filter((e) => e.repMax === 100).count()).toBe(1)
+  })
+
+  it('a weight saved later makes a bodyweight exercise weighted', async () => {
+    const id = await startExercise(db, { ...entry, weightKg: null })
+    await saveSet(db, { exerciseId: id, date: '2026-12-28', setIndex: 0, weightKg: 0, reps: 5 })
+    expect((await db.exercises.get(id))!.incrementKg).toBe(0)
+    await saveSet(db, { exerciseId: id, date: '2026-12-28', setIndex: 1, weightKg: 10, reps: 5 })
+    expect((await db.exercises.get(id))!.incrementKg).toBe(2.5)
+  })
+
+  it('reads back what was started and ignores broken storage', () => {
+    const value = { date: '2026-12-28', items: { a: { at: 'x', plan: { entry, from: 2 } }, b: { at: 'y' } } }
+    expect(parseStarted(JSON.stringify(value))).toEqual(value)
+    for (const bad of [null, '', '{', '[]', '{"date":"x","items":{"a":{"at":"x","plan":{}}}}'])
+      expect(parseStarted(bad)).toEqual({ date: '', items: {} })
+  })
+
+  it('starting saves no sets', async () => {
+    const id = await startExercise(db, { ...entry, reps: null, weightKg: null })
+    expect(await db.setLogs.count()).toBe(0)
+    expect(TABLES.exercises!.isValid({ ...(await db.exercises.get(id))! })).toBe(true)
+  })
+
+  it('remembers an own day, replaces it by name and skips hidden exercises', async () => {
+    const a = await startExercise(db, entry)
+    const b = await startExercise(db, { ...entry, name: 'Kükk' })
+    await saveDay(db, 'Jalad', [a])
+    await saveDay(db, ' jalad', [b, a])
+    const [day, ...rest] = await db.trainingDays.toArray()
+    expect(rest).toEqual([])
+    expect(TABLES.trainingDays!.isValid({ ...day! })).toBe(true)
+    await setArchived(db, a, true)
+    expect(exercisesOf(day!, await db.exercises.toArray()).map((e) => e.name)).toEqual(['Kükk'])
+  })
+
+  it('lists known exercises by the latest session, one per name', async () => {
+    await logDone(db, '2026-12-20', entry)
+    await logDone(db, '2026-12-27', { ...entry, name: 'Kükk', weightKg: 60 })
+    const twin = { ...(await db.exercises.filter((e) => e.name === 'Kelk').first())!, id: 'twin' }
+    await db.exercises.add(twin)
+    const list = knownExercises(await db.exercises.toArray(), await db.setLogs.toArray(), '2026-12-28')
+    expect(list.map((k) => [k.exercise.name, k.last?.date, k.last?.sets.length])).toEqual([['Kükk', '2026-12-27', 2], ['Kelk', '2026-12-20', 2]])
+    expect(await loadLastWorkout(db, '2026-12-28')).toEqual({ date: '2026-12-27', names: ['Kükk'] })
+    expect(await loadLastWorkout(db, '2026-12-19')).toBeNull()
   })
 
   it.each([['75', 75], ['1:15', 75], ['1 h 15 min', 75], ['1,5 h', 90], ['45 min', 45], ['0', null], ['601', null], ['x', null], ['', null]])(
     'minutes %s', (text, n) => expect(parseMinutes(text)).toBe(n))
-})
-
-describe('programs', () => {
-  const program = (id: string) => PROGRAMS.find((p) => p.id === id)!
-  const visible = async () => (await db.trainingDays.toArray()).filter((d) => !d.archived).sort(byDayOrder).map((d) => d.name)
-
-  it('have unique day ids and valid rows', () => {
-    const ids = PROGRAMS.flatMap((p) => p.days.map((d) => d.id))
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const p of PROGRAMS) {
-      const { days, exercises } = programRows(p)
-      expect(days.every((d) => TABLES.trainingDays!.isValid({ ...d }))).toBe(true)
-      expect(exercises.every((e) => TABLES.exercises!.isValid({ ...e }))).toBe(true)
-    }
-  })
-
-  it('switch and come back with own edits and history', async () => {
-    await renameDay(db, 'chest', 'Minu rind')
-    await updateExercise(db, 'chest-0', { name: 'Oma harjutus', sets: 3, repMin: 5, repMax: 8, restSec: 60, incrementKg: 5 })
-    await db.setLogs.add(set('2026-12-20', 0, 60, 8))
-    await applyProgram(db, program('home'))
-    expect(await visible()).toEqual(['Päev A', 'Päev B'])
-    expect((await loadSuggestedDay(db, '2026-12-28'))!.day.id).toBe('home-a')
-    await applyProgram(db, program('split'))
-    expect(await visible()).toEqual(['Minu rind', 'Selg', 'Alakeha', 'Ülakeha'])
-    expect((await db.exercises.get('chest-0'))!.name).toBe('Oma harjutus')
-    expect((await loadSuggestedDay(db, '2026-12-28'))!.day.id).toBe('back')
-    expect(await db.exercises.where('day').equals('chest').count()).toBe(4)
-  })
-
-  it('add, hide and restore days, but never hide the last one', async () => {
-    await addDay(db, 'Käed')
-    expect((await visible()).at(-1)).toBe('Käed')
-    await setDayArchived(db, 'chest', true)
-    await setDayArchived(db, 'chest', false)
-    expect((await visible()).at(-1)).toBe('Rind')
-    await applyProgram(db, program('home'))
-    await setDayArchived(db, 'home-a', true)
-    await expect(setDayArchived(db, 'home-b', true)).rejects.toThrow()
-  })
 })
 
 describe('prefill', () => {
@@ -158,11 +153,6 @@ describe('progression', () => {
 describe('database writes', () => {
   const valid = async (table: 'setLogs' | 'exercises' | 'badminton') =>
     (await db.table(table).toArray()).every((row) => TABLES[table]!.isValid(row))
-  const names = async () =>
-    (await db.exercises.where('day').equals('chest').toArray())
-      .filter((e) => !e.archived)
-      .sort((a, b) => a.order - b.order)
-      .map((e) => e.id)
 
   it('saves one row per position and removes it on undo', async () => {
     const input = { exerciseId: 'chest-0', date: '2026-12-28', setIndex: 0, weightKg: 60, reps: 8 }
@@ -173,23 +163,6 @@ describe('database writes', () => {
     expect(await valid('setLogs')).toBe(true)
     await deleteSet(db, first.id)
     expect(await db.setLogs.count()).toBe(0)
-  })
-
-  it('adds, moves, archives and restores exercises', async () => {
-    const fields = { name: 'Uus', sets: 3, repMin: 8, repMax: 12, restSec: 0, incrementKg: 1 }
-    await db.open()
-    await addExercise(db, 'chest', fields)
-    const added = (await names()).at(-1)!
-    expect((await db.exercises.get(added))?.order).toBe(4)
-    await moveExercise(db, added, -1)
-    expect(await names()).toEqual(['chest-0', 'chest-1', 'chest-2', added, 'chest-3'])
-    await moveExercise(db, 'chest-0', -1)
-    await setArchived(db, 'chest-0', true)
-    await setArchived(db, 'chest-0', false)
-    expect(await names()).toEqual(['chest-1', 'chest-2', added, 'chest-3', 'chest-0'])
-    await updateExercise(db, added, { ...fields, name: 'Teine' })
-    await expect(updateExercise(db, 'puudub', fields)).rejects.toThrow()
-    expect(await valid('exercises')).toBe(true)
   })
 
   it('logs badminton', async () => {

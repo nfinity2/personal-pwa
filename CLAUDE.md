@@ -34,9 +34,12 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   `YYYY-MM-DD`; timestamps are ISO strings.
 
 ## Training
-- Days are rows in `trainingDays`; ready-made programs are in
-  `src/lib/db/programs.ts`. Day and exercise ids there are permanent, because
-  logged sets refer to them.
+- No ready-made exercises or days: the user asked for them to go. The screen opens
+  on a form, and exercises come from what the user types. Names match regardless
+  of case. `trainingDays` are workouts the user named, as lists of exercise ids.
+  `oldExercises.ts` only cleans up what versions 2 and 3 seeded.
+- What was started today without saved sets is in localStorage (`started.ts`), not
+  in backups: iOS may close the app between sets.
 - To-dos were removed from the UI; the `todos` table stays for old backups.
 
 ## Food flow

@@ -3,39 +3,39 @@
   import type { Exercise, TrainingDay } from '../../lib/db/schema'
   import { formatDecimal } from '../../lib/numbers'
   import {
-    addExercise, moveExercise, parseExercise, setArchived, updateExercise,
+    deleteDay, exercisesOf, parseExercise, setArchived, updateExercise,
     type ExerciseForm,
   } from '../../lib/training'
   import Sheet from '../Sheet.svelte'
   import TextField from '../TextField.svelte'
 
   interface Props {
-    day: TrainingDay
-    /** Exercises of this day, in order, archived ones included. */
+    /** All exercises, archived ones included. */
     exercises: Exercise[]
+    days: TrainingDay[]
     onclose: () => void
   }
-  let { day, exercises, onclose }: Props = $props()
+  let { exercises, days, onclose }: Props = $props()
 
-  const active = $derived(exercises.filter((e) => !e.archived))
-  const archived = $derived(exercises.filter((e) => e.archived))
+  const sorted = $derived([...exercises].sort((a, b) => a.name.localeCompare(b.name, 'et')))
+  const active = $derived(sorted.filter((e) => !e.archived))
+  const archived = $derived(sorted.filter((e) => e.archived))
 
   let form = $state<ExerciseForm | null>(null)
-  /** Null while adding a new exercise. */
   let editingId = $state<string | null>(null)
   let message = $state('')
   let busy = $state(false)
 
-  function start(exercise?: Exercise) {
-    editingId = exercise?.id ?? null
+  function start(exercise: Exercise) {
+    editingId = exercise.id
     message = ''
     form = {
-      name: exercise?.name ?? '',
-      sets: String(exercise?.sets ?? 2),
-      repMin: String(exercise?.repMin ?? 8),
-      repMax: String(exercise?.repMax ?? 12),
-      restSec: String(exercise?.restSec ?? 120),
-      incrementKg: formatDecimal(exercise?.incrementKg ?? 2.5),
+      name: exercise.name,
+      sets: String(exercise.sets),
+      repMin: String(exercise.repMin),
+      repMax: String(exercise.repMax),
+      restSec: String(exercise.restSec),
+      incrementKg: formatDecimal(exercise.incrementKg),
     }
   }
 
@@ -57,14 +57,14 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault()
-    if (!form) return
+    if (!form || !editingId) return
     const result = parseExercise(form)
     if ('error' in result) {
       message = result.error
       return
     }
     const id = editingId
-    if (await write(() => (id ? updateExercise(db, id, result.fields) : addExercise(db, day.id, result.fields)))) {
+    if (await write(() => updateExercise(db, id, result.fields))) {
       form = null
     }
   }
@@ -82,7 +82,7 @@
   ] as const
 </script>
 
-<Sheet title="Harjutused: {day.name}" {onclose}>
+<Sheet title="Muuda harjutusi" {onclose}>
   {#if form}
     <form onsubmit={submit} novalidate>
       <TextField label="Nimi" bind:value={form.name} />
@@ -100,14 +100,14 @@
         <button type="button" class="btn" onclick={() => { form = null; message = '' }}>Loobu</button>
         {#if editingId}
           <button type="button" class="link" disabled={busy} onclick={() => editingId && archive(editingId)}>
-            Vii arhiivi
+            Peida harjutus
           </button>
         {/if}
       </div>
     </form>
   {:else}
     <ul>
-      {#each active as exercise, i (exercise.id)}
+      {#each active as exercise (exercise.id)}
         <li>
           <button type="button" class="name" onclick={() => start(exercise)}>
             <span>{exercise.name}</span>
@@ -115,19 +115,29 @@
               {exercise.sets} × {exercise.repMin}–{exercise.repMax}, puhkus {exercise.restSec} s
             </span>
           </button>
-          <button type="button" class="move" aria-label="Liiguta üles: {exercise.name}" disabled={i === 0}
-            onclick={() => write(() => moveExercise(db, exercise.id, -1))}>↑</button>
-          <button type="button" class="move" aria-label="Liiguta alla: {exercise.name}"
-            disabled={i === active.length - 1}
-            onclick={() => write(() => moveExercise(db, exercise.id, 1))}>↓</button>
         </li>
       {/each}
     </ul>
     <p class="error small" role="alert">{message}</p>
-    <button type="button" class="btn primary" onclick={() => start()}>Lisa harjutus</button>
+
+    {#if days.length}
+      <h3>Minu trennid</h3>
+      <ul>
+        {#each days as day (day.id)}
+          <li>
+            <span class="day">
+              {day.name}
+              <span class="muted small">{exercisesOf(day, exercises).map((e) => e.name).join(', ')}</span>
+            </span>
+            <button type="button" class="link" aria-label="Kustuta trenn {day.name}"
+              onclick={() => write(() => deleteDay(db, day.id))}>Kustuta</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
 
     {#if archived.length}
-      <h3>Arhiivis</h3>
+      <h3>Peidetud</h3>
       <ul>
         {#each archived as exercise (exercise.id)}
           <li>
@@ -145,8 +155,7 @@
   ul { list-style: none; padding: 0; margin-bottom: 8px; }
   li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .name { flex: 1; min-width: 0; min-height: 52px; display: grid; text-align: left; padding: 0; overflow-wrap: anywhere; }
-  .move { flex: none; width: 48px; height: 48px; border-radius: 10px; background: var(--raised); font-size: 20px; }
-  .move:disabled { opacity: 0.3; }
+  .day { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
   .archived { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
   .link { min-height: 48px; padding: 0 8px; color: var(--accent); font-weight: 600; }
   h3 { margin: 24px 0 0; font-size: 17px; }

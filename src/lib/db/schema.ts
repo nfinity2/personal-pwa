@@ -55,17 +55,16 @@ export const DEFAULT_SETTINGS: Settings = {
 
 // ---- Training ----
 
+/** A workout the user put together and named. */
 export interface TrainingDay {
   id: string
   name: string
-  order: number
-  /** Hidden instead of deleted, so that its history can come back. */
-  archived: boolean
+  exerciseIds: string[]
 }
 
 export interface Exercise {
   id: string
-  /** TrainingDay id. */
+  /** Unused since version 4, when a day began to list its exercises. */
   day: string
   order: number
   name: string
@@ -321,7 +320,7 @@ export const TABLES: Record<string, TableInfo> = {
       source: oneOf('plan', 'manual'), order: num,
     }),
   },
-  trainingDays: { since: 3, isValid: shape({ id, name: str, order: num, archived: bool }) },
+  trainingDays: { since: 3, isValid: shape({ id, name: str, exerciseIds: list(id) }) },
   weights: { since: 3, isValid: shape({ date, kg: num }) },
   images: {
     since: 3,
@@ -329,4 +328,4 @@ export const TABLES: Record<string, TableInfo> = {
   },
 }
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4

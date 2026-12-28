@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { formatShortDate } from '../lib/dates'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import { getSettings } from '../lib/db/settings'
   import { setCooked } from '../lib/food'
   import { loadDinner, saveKcal } from '../lib/today'
-  import { loadSuggestedDay } from '../lib/training'
+  import { loadLastWorkout } from '../lib/training'
   import NumberField from './NumberField.svelte'
 
   // The parent remounts this component when the date changes.
@@ -13,13 +14,7 @@
   // svelte-ignore state_referenced_locally
   const date = today
   const dinner = live(() => loadDinner(db, date))
-  const workout = live(async () => {
-    const suggestion = await loadSuggestedDay(db, date)
-    if (!suggestion) return null
-    const { day, loggedToday } = suggestion
-    const exercises = await db.exercises.where('day').equals(day.id).filter((e) => !e.archived).sortBy('order')
-    return { day, loggedToday, exercises }
-  })
+  const workout = live(async () => ({ last: await loadLastWorkout(db, date) }))
   const settings = live(() => getSettings(db))
   // Wrapped, so that "no entry yet" differs from "still loading".
   const kcal = live(async () => ({ value: (await db.dayLogs.get(date))?.kcal ?? null }))
@@ -79,9 +74,14 @@
 <section>
   <h2>Trenn</h2>
   {#if $workout}
-    <p>{$workout.loggedToday ? 'Täna tehtud' : 'Järgmisena'}: {$workout.day.name}</p>
-    <p class="muted small">{$workout.exercises.map((e) => e.name).join(', ')}</p>
-    <div class="pair"><a class="btn" href="#/trenn">{$workout.loggedToday ? 'Ava trenn' : 'Alusta trenni'}</a></div>
+    {const last = $derived($workout.last)}
+    {#if last}
+      <p>{last.date === today ? 'Täna tehtud' : `Viimati ${formatShortDate(last.date)}`}</p>
+      <p class="muted small">{last.names.join(', ')}</p>
+    {:else}
+      <p class="muted">Ühtegi trenni pole veel kirjas.</p>
+    {/if}
+    <div class="pair"><a class="btn" href="#/trenn">{last?.date === today ? 'Ava trenn' : 'Alusta trenni'}</a></div>
   {/if}
 </section>
 

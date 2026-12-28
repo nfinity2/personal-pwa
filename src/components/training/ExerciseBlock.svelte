@@ -3,6 +3,7 @@
   import { db } from '../../lib/db/db'
   import type { Exercise, SetLog } from '../../lib/db/schema'
   import { formatDecimal } from '../../lib/numbers'
+  import type { Plan } from '../../lib/started'
   import { startRest, unlockAudio } from '../../lib/restTimer'
   import {
     deleteSet, lastSession, parseReps, parseWeight, prefill, saveSet, stepReps, stepWeight,
@@ -15,13 +16,16 @@
     /** All logged sets of this exercise. */
     logs: SetLog[]
     today: string
-    onlogged: () => void
+    /** What was typed when the exercise was started. */
+    plan?: Plan
+    /** Given while nothing is saved yet. */
+    onremove?: () => void
   }
-  let { exercise, logs, today, onlogged }: Props = $props()
+  let { exercise, logs, today, plan, onremove }: Props = $props()
 
   const last = $derived(lastSession(logs, exercise.id, today))
-  const todaySets = $derived(logs.filter((l) => l.date === today))
-  const used = $derived(Math.max(exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
+  const todaySets = $derived(logs.filter((l) => l.date === today).sort((a, b) => a.setIndex - b.setIndex))
+  const used = $derived(Math.max(plan ? plan.from + plan.entry.sets : exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
   let wanted = $state(0)
   const count = $derived(Math.max(used, wanted))
   const rows = $derived(
@@ -39,12 +43,21 @@
 
   // Bodyweight exercises need no weight; for others the first one is never guessed.
   const noWeight = $derived(exercise.incrementKg === 0 ? '0' : '')
+  const next = (i: number): { weightKg: number | null; reps: number | null } => {
+    const values = prefill(last, todaySets, i, exercise.repMin)
+    // Sets saved after the start count more than the plan, and the plan more than earlier ones.
+    const latest = todaySets.filter((s) => s.setIndex >= (plan?.from ?? 0)).at(-1)
+    // Reps are never invented: without anything to go by the field stays empty.
+    const reps = last ? values.reps : (latest?.reps ?? null)
+    if (!plan) return { weightKg: last ? values.weightKg : (latest?.weightKg ?? null), reps }
+    return { weightKg: latest?.weightKg ?? plan.entry.weightKg ?? values.weightKg, reps: plan.entry.reps ?? reps }
+  }
   const weightText = (i: number, saved?: SetLog) => {
-    const value = saved ? saved.weightKg : prefill(last, todaySets, i, exercise.repMin).weightKg
+    const value = saved ? saved.weightKg : next(i).weightKg
     return weights[i] ?? (value === null ? noWeight : formatDecimal(value))
   }
   const repsText = (i: number, saved?: SetLog) =>
-    reps[i] ?? String(saved ? saved.reps : prefill(last, todaySets, i, exercise.repMin).reps)
+    reps[i] ?? String((saved ? saved.reps : next(i).reps) ?? '')
 
   const suggestion = $derived(suggestedWeight(exercise, last))
   const open = $derived(rows.filter((r) => !r.saved))
@@ -94,7 +107,6 @@
     clearDraft(i)
     if (saved) editing = null
     else startRest(exercise.restSec)
-    onlogged()
   }
 
   function edit(i: number) {
@@ -126,7 +138,6 @@
 <section aria-label={exercise.name}>
   <div class="head">
     <h2>{exercise.name}</h2>
-    <span class="target">{exercise.sets} × {exercise.repMin}–{exercise.repMax}</span>
   </div>
   <p class="muted small">
     {#if last}
@@ -167,7 +178,7 @@
                 invalid={invalid?.i === i && invalid.weight}
                 oninput={(text) => typed(weights, i, text)}
                 onstep={(d) => typed(weights, i,
-                  formatDecimal(stepWeight(parseWeight(weightText(i, saved)), d * exercise.incrementKg)))} />
+                  formatDecimal(stepWeight(parseWeight(weightText(i, saved)), d * (exercise.incrementKg || 2.5))))} />
               <Stepper label="Seeria {i + 1} kordused" unit="krd" value={repsText(i, saved)}
                 invalid={invalid?.i === i && invalid.reps}
                 oninput={(text) => typed(reps, i, text)}
@@ -200,6 +211,7 @@
         Eemalda lisaseeria
       </button>
     {/if}
+    {#if onremove}<button type="button" class="plain" onclick={onremove}>Loobu harjutusest</button>{/if}
   </div>
 </section>
 
@@ -207,7 +219,6 @@
   section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   h2 { min-width: 0; overflow-wrap: anywhere; }
-  .target { white-space: nowrap; color: var(--muted); font-weight: 600; }
   p { margin-top: 4px; }
   .suggest {
     min-height: 48px;

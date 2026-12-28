@@ -13,7 +13,7 @@
 ## Phases
 1. **Shell**: tabs, settings, Dexie, JSON export/import, persistent storage,
    installable offline shell.
-2. **Trenn**: four days, editable exercises, prefilled one-tap sets, rest timer,
+2. **Trenn**: own exercises and named workouts (ready-made ones were dropped), prefilled one-tap sets, rest timer,
    progression hint, badminton log.
 3. **Planner**: pure TypeScript in `src/lib/planner/`, unit tests first.
 4. **Toit and Pood**: recipes, fast price entry, pantry, dinner plan, shopping.

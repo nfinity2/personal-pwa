@@ -1,36 +1,28 @@
-<script module lang="ts">
-  // Survives tab changes, so that a day picked by hand stays picked until midnight.
-  let remembered: { date: string; day: string } | null = null
-</script>
-
 <script lang="ts">
+  import { tick } from 'svelte'
   import Badminton from '../components/training/Badminton.svelte'
-  import CustomSheet from '../components/training/CustomSheet.svelte'
+  import EntryForm from '../components/training/EntryForm.svelte'
   import ExerciseBlock from '../components/training/ExerciseBlock.svelte'
   import ExerciseEditor from '../components/training/ExerciseEditor.svelte'
-  import ProgramSheet from '../components/training/ProgramSheet.svelte'
+  import SaveDay from '../components/training/SaveDay.svelte'
   import { localDate } from '../lib/dates'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
-  import type { SetLog } from '../lib/db/schema'
-  import { byDayOrder, byOrder, loadSuggestedDay } from '../lib/training'
+  import type { SetLog, TrainingDay } from '../lib/db/schema'
+  import { readStarted, writeStarted, type Started } from '../lib/started'
+  import { exercisesOf, knownExercises, type Entry } from '../lib/training'
 
   let today = $state(localDate())
-  let day = $state<string | null>(null)
   let editorOpen = $state(false)
-  let programOpen = $state(false)
-  let customOpen = $state(false)
+  let saved = $state('')
+  let started = $state.raw(readStarted())
 
   const data = live(async () => ({
-    days: (await db.trainingDays.toArray()).sort(byDayOrder),
-    exercises: (await db.exercises.toArray()).sort(byOrder),
+    exercises: await db.exercises.toArray(),
     logs: await db.setLogs.toArray(),
+    days: (await db.trainingDays.toArray()).sort((a, b) => a.name.localeCompare(b.name, 'et')),
   }))
 
-  const days = $derived($data?.days.filter((d) => !d.archived) ?? [])
-  const current = $derived(days.find((d) => d.id === day))
-  const dayExercises = $derived($data?.exercises.filter((e) => e.day === day) ?? [])
-  const active = $derived(dayExercises.filter((e) => !e.archived))
   // Not Map.groupBy, which needs iOS 17.4.
   const logsBy = $derived.by(() => {
     const map = new Map<string, SetLog[]>()
@@ -41,38 +33,65 @@
     }
     return map
   })
+  const known = $derived($data ? knownExercises($data.exercises, $data.logs, today) : [])
+  const open = $derived(started.date === today ? started.items : {})
 
-  $effect(() => {
-    const date = today
-    if (remembered?.date === date) {
-      day = remembered.day
-      return
-    }
-    const fallback = (chosen: string | null) => {
-      // A tap on the picker may have come first.
-      if (remembered?.date !== date) day = chosen
-    }
-    loadSuggestedDay(db, date).then(
-      (s) => fallback(s?.day.id ?? null),
-      (err) => {
-        console.error(err)
-        fallback(days[0]?.id ?? null)
-      },
-    )
-  })
+  /** A workout whose exercises are all hidden has nothing to open. */
+  const days = $derived(($data?.days ?? []).filter((d) => exercisesOf(d, $data!.exercises).length))
 
-  function choose(next: string) {
-    day = next
-    remembered = { date: today, day: next }
+  function setOpen(items: Record<string, Started>) {
+    started = { date: today, items }
+    writeStarted(started)
   }
 
-  /** After a change of program the chosen day may be hidden. */
-  async function daysChanged() {
-    const suggested = await loadSuggestedDay(db, today)
-    const visible = await db.trainingDays.filter((d) => !d.archived).primaryKeys()
-    if (day && visible.includes(day)) return
-    remembered = null
-    day = suggested?.day.id ?? null
+  /** Today's exercises in the order they were begun. */
+  const current = $derived(
+    ($data?.exercises ?? [])
+      .flatMap((exercise) => {
+        const times = (logsBy.get(exercise.id) ?? []).filter((l) => l.date === today).map((l) => l.at)
+        const begun = open[exercise.id]
+        if (!times.length && !begun) return []
+        const at = [...times, ...(begun ? [begun.at] : [])].sort()[0]!
+        return [{ exercise, at, plan: begun?.plan, logged: times.length > 0 }]
+      })
+      .sort((a, b) => (a.at < b.at ? -1 : 1)),
+  )
+
+  const visible = $derived(current.filter((c) => !c.exercise.archived).map((c) => c.exercise.id))
+
+  async function added(id: string, entry: Entry, done: boolean) {
+    saved = done ? 'Salvestatud.' : ''
+    // Read here, because the live query may already include the new sets.
+    const now = await db.setLogs.where('[exerciseId+date]').equals([id, today]).toArray()
+    const count = Math.max(-1, ...now.map((l) => l.setIndex)) + 1
+    const from = done ? count - entry.sets : count
+    setOpen({ ...open, [id]: { plan: { entry, from }, at: open[id]?.at ?? new Date().toISOString() } })
+    await show(id)
+  }
+
+  /** Opens every exercise of the day, in its own order. */
+  async function startDay(day: TrainingDay) {
+    const list = exercisesOf(day, $data!.exercises)
+    const now = Date.now()
+    const added = list.map((e, i) => [e.id, { at: new Date(now + i).toISOString() }] as const)
+    setOpen({ ...Object.fromEntries(added), ...open })
+    saved = `Trenn „${day.name}“ on avatud.`
+    await show(list[0]!.id)
+  }
+
+  async function show(id: string) {
+    // The live query answers a moment after the write.
+    for (let i = 0; i < 20; i++) {
+      await tick()
+      const block = document.getElementById(`exercise-${id}`)
+      if (block) return block.scrollIntoView({ block: 'start' })
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+
+  function drop(id: string) {
+    const { [id]: _, ...items } = open
+    setOpen(items)
   }
 
   const refresh = () => (today = localDate())
@@ -83,62 +102,46 @@
 
 <header>
   <h1>Trenn</h1>
-  <button type="button" disabled={!current} onclick={() => (editorOpen = true)}>Muuda harjutusi</button>
+  {#if $data?.exercises.length}
+    <button type="button" onclick={() => (editorOpen = true)}>Muuda harjutusi</button>
+  {/if}
 </header>
 
-{#if $data && !$data.logs.length}
-  <p class="muted small">Vali kava, mis sobib sinu varustuse ja ajaga. Harjutusi saab hiljem muuta.</p>
-{/if}
-<button type="button" class="program" onclick={() => (programOpen = true)}>Vaheta kava või päevi</button>
-
-<div class="days" role="group" aria-label="Treeningpäev">
-  {#each days as option (option.id)}
-    <button type="button" aria-pressed={day === option.id} onclick={() => choose(option.id)}>
-      {option.name}
-    </button>
-  {/each}
-</div>
-
-{#if programOpen && $data}
-  <ProgramSheet days={$data.days} onclose={() => (programOpen = false)} onchanged={() => void daysChanged()} />
-{/if}
-
-{#if current && $data}
-  {#each active as exercise (`${exercise.id}:${today}`)}
-    <ExerciseBlock {exercise} {today} logs={logsBy.get(exercise.id) ?? []} onlogged={() => day && choose(day)} />
-  {:else}
-    <p class="empty muted">Selles päevas pole harjutusi.</p>
-  {/each}
-
-  <button type="button" class="btn custom" onclick={() => (customOpen = true)}>Lisa oma harjutus</button>
-  {#if customOpen}
-    <CustomSheet day={current} {today} onclose={() => (customOpen = false)} onlogged={() => day && choose(day)} />
+{#if $data}
+  {#if days.length}
+    <h2>Minu trennid</h2>
+    <div class="days">
+      {#each days as day (day.id)}
+        <button type="button" class="btn" onclick={() => startDay(day)}>{day.name}</button>
+      {/each}
+    </div>
+    <h2>Lisa harjutus</h2>
   {/if}
+  <EntryForm {today} {known} onadded={added} />
+  <p class="sr" role="status">{saved}</p>
+
+  {#each current as { exercise, plan, logged } (`${exercise.id}:${today}`)}
+    <div id="exercise-{exercise.id}" class="block">
+      <ExerciseBlock {exercise} {today} {plan} logs={logsBy.get(exercise.id) ?? []}
+        onremove={logged ? undefined : () => drop(exercise.id)} />
+    </div>
+  {/each}
+
+  {#if visible.length}<SaveDay exerciseIds={visible} />{/if}
 
   <Badminton {today} />
 
   {#if editorOpen}
-    <ExerciseEditor day={current} exercises={dayExercises} onclose={() => (editorOpen = false)} />
+    <ExerciseEditor exercises={$data.exercises} days={$data.days} onclose={() => (editorOpen = false)} />
   {/if}
 {/if}
 
 <style>
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
-  .program { min-height: 48px; padding: 0; color: var(--accent); font-weight: 600; }
   header button { min-height: 48px; color: var(--accent); font-weight: 600; }
-  .days {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-    margin-top: 12px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-  .days button { min-height: 50px; padding: 4px 2px; overflow-wrap: anywhere; border-radius: 11px; color: var(--muted); font-size: 16px; font-weight: 600; }
-  .days button[aria-pressed='true'] { background: var(--raised); color: var(--accent); }
-  @media (max-width: 359px) {
-    .days button { font-size: 15px; padding: 0; }
-  }
-  .custom { margin-top: 20px; }
-  .empty { margin-top: 24px; }
+  h2 { margin: 18px 0 8px; }
+  .days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .days .btn { padding: 8px; overflow-wrap: anywhere; }
+  .block { scroll-margin-top: env(safe-area-inset-top); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

@@ -2,8 +2,6 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { countRows, createBackup, parseBackup, restoreBackup } from '../src/lib/db/backup'
-import { PROGRAMS } from '../src/lib/db/programs'
-import { applyProgram } from '../src/lib/training'
 import { AppDb } from '../src/lib/db/db'
 import { DEFAULT_SETTINGS, SCHEMA_VERSION, TABLES } from '../src/lib/db/schema'
 import { getSettings, updateSettings } from '../src/lib/db/settings'
@@ -74,23 +72,60 @@ describe('backup', () => {
     expect(await db.recipes.count()).toBe(12)
   })
 
-  it('gives a version 2 backup its original training days', async () => {
-    const backup = await createBackup(db)
-    delete backup.tables.trainingDays
-    await applyProgram(db, PROGRAMS[1]!)
-    await restoreBackup(db, parseBackup(JSON.stringify({ ...backup, schemaVersion: 2 })))
-    const days = await db.trainingDays.toArray()
-    expect(days.map((d) => [d.id, d.archived]).sort()).toEqual([['back', false], ['chest', false], ['lower', false], ['upper', false]])
+  const exercise = (id: string, name: string) => ({
+    id, day: 'chest', order: 0, name, sets: 2, repMin: 6, repMax: 10, restSec: 120, incrementKg: 2.5, archived: false,
+  })
+  const old = [
+    exercise('chest-0', 'Lamades surumine kangiga'), exercise('chest-1', 'Kaldpingil surumine hantlitega'),
+    exercise('chest-2', 'Minu nimi'), { ...exercise('own-id', 'Kelk'), day: 'mine' },
+  ]
+  const oldDays = [
+    { id: 'chest', name: 'Rind', order: 0, archived: false }, { id: 'mine', name: 'Kelgupäev', order: 1, archived: false },
+  ]
+  const newDays = [{ id: 'mine', name: 'Kelgupäev', exerciseIds: ['own-id'] }]
+  const oldSet = { id: 's', exerciseId: 'chest-0', date: '2026-12-20', setIndex: 0, weightKg: 60, reps: 8, at: '2026-12-20T10:00:00.000Z' }
+  const kept = ['chest-0', 'chest-2', 'own-id']
+
+  it('imports a version 3 backup without unused ready-made exercises', async () => {
+    const text = file({ schemaVersion: 3, tables: { ...emptyTables, settings: [DEFAULT_SETTINGS], exercises: old, setLogs: [oldSet], trainingDays: oldDays } })
+    await restoreBackup(db, parseBackup(text))
+    expect(await db.exercises.toCollection().primaryKeys()).toEqual(kept)
+    expect(await db.setLogs.count()).toBe(1)
+    expect(await db.trainingDays.toArray()).toEqual(newDays)
+    expect(codeOf(file({ schemaVersion: 3, tables: { ...emptyTables, exercises: [null] } }))).toBe('damaged')
   })
 
-  it('upgrades a version 2 database without losing sets', async () => {
-    const v2 = new Dexie('test')
-    v2.version(2).stores({ settings: 'id', exercises: 'id, day', setLogs: 'id, date, [exerciseId+date]', todos: 'id' })
-    await v2.table('setLogs').put({ id: 's', exerciseId: 'chest-0', date: '2026-12-20', setIndex: 0, weightKg: 60, reps: 8, at: '2026-12-20T10:00:00.000Z' })
-    await v2.table('todos').put({ id: 't', text: 'x', due: null, createdAt: '2026-12-20T10:00:00.000Z', doneAt: null })
-    v2.close()
-    expect(await db.trainingDays.count()).toBe(4)
+  it('keeps current days when an older backup has none, and renamed ready-made days', async () => {
+    const day = { id: 'd', name: 'Jalad', exerciseIds: ['x'] }
+    await db.trainingDays.add(day)
+    const { trainingDays: _, weights: _w, images: _i, ...v2 } = emptyTables
+    await restoreBackup(db, parseBackup(file({ schemaVersion: 2, tables: { ...v2, settings: [DEFAULT_SETTINGS] } })))
+    expect(await db.trainingDays.toArray()).toEqual([day])
+
+    const days = [
+      { id: 'chest', name: 'Minu rind', order: 0, archived: false }, { id: 'back', name: 'Selg', order: 1, archived: false },
+      { id: 'lower', name: 'Alakeha', order: 2, archived: false },
+    ]
+    const exercises = [exercise('k', 'Kelk'), { ...exercise('lower-0', 'Kükk kangiga'), day: 'lower' }]
+    const { tables } = parseBackup(file({ schemaVersion: 3, tables: { ...emptyTables, trainingDays: days, exercises } }))
+    expect(tables.trainingDays).toEqual([{ id: 'chest', name: 'Minu rind', exerciseIds: ['k'] }])
+    expect(tables.exercises!.map((e) => e.id)).toEqual(['k'])
+  })
+
+  it.each([2, 3])('upgrades a version %i database without losing sets', async (version) => {
+    const before = new Dexie('test')
+    before.version(version).stores({
+      settings: 'id', exercises: 'id, day', setLogs: 'id, date, [exerciseId+date]', todos: 'id',
+      ...(version === 3 && { trainingDays: 'id', weights: 'date', images: 'id' }),
+    })
+    await before.table('exercises').bulkAdd(old)
+    await before.table('setLogs').put(oldSet)
+    await before.table('todos').put({ id: 't', text: 'x', due: null, createdAt: '2026-12-20T10:00:00.000Z', doneAt: null })
+    if (version === 3) await before.table('trainingDays').bulkAdd(oldDays)
+    before.close()
+    expect(await db.exercises.toCollection().primaryKeys()).toEqual(kept)
     expect([await db.setLogs.count(), await db.todos.count()]).toEqual([1, 1])
+    expect(await db.trainingDays.toArray()).toEqual(version === 3 ? newDays : [])
   })
 
   it('upgrades a version 1 database with seeds and keeps settings', async () => {
@@ -99,7 +134,8 @@ describe('backup', () => {
     await v1.table('settings').put({ ...DEFAULT_SETTINGS, kcalTarget: 2700 })
     v1.close()
     expect((await getSettings(db)).kcalTarget).toBe(2700)
-    expect(await db.exercises.count()).toBe(20)
+    expect(await db.exercises.count()).toBe(0)
+    expect(await db.recipes.count()).toBe(12)
   })
 
   it('seeds valid rows without any price', async () => {

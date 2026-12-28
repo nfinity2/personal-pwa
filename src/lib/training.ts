@@ -1,90 +1,8 @@
 import type { AppDb } from './db/db'
-import { programRows, type Program } from './db/programs'
 import type { BadmintonLog, Exercise, SetLog, TrainingDay } from './db/schema'
 import { newId } from './id'
 import { parseDecimal } from './numbers'
-
-// ---- Days ----
-
-export interface Trained {
-  day: string
-  date: string
-  at: string
-}
-
-/** The day already started today, otherwise the one after the most recently trained. */
-export function suggestedDay(history: readonly Trained[], today: string, days: readonly string[]): string | null {
-  let last: Trained | undefined
-  for (const t of history) {
-    if (t.date > today || !days.includes(t.day)) continue
-    if (!last || t.date > last.date || (t.date === last.date && t.at > last.at)) last = t
-  }
-  if (!last) return days[0] ?? null
-  if (last.date === today) return last.day
-  return days[(days.indexOf(last.day) + 1) % days.length]!
-}
-
-export const byDayOrder = (a: TrainingDay, b: TrainingDay): number => a.order - b.order || a.id.localeCompare(b.id)
-
-/** Null only when there are no days to train. */
-export async function loadSuggestedDay(
-  db: AppDb,
-  today: string,
-): Promise<{ day: TrainingDay; loggedToday: boolean } | null> {
-  return db.transaction('r', db.exercises, db.setLogs, db.trainingDays, async () => {
-    const days = (await db.trainingDays.toArray()).filter((d) => !d.archived).sort(byDayOrder)
-    const ids = new Set(days.map((d) => d.id))
-    const dayOf = new Map((await db.exercises.toArray()).filter((e) => ids.has(e.day)).map((e) => [e.id, e.day]))
-    // Only the newest date with a visible day can decide the suggestion.
-    const newest = await db.setLogs.where('date').belowOrEqual(today).reverse()
-      .filter((l) => dayOf.has(l.exerciseId)).first()
-    const logs = newest ? await db.setLogs.where('date').equals(newest.date).toArray() : []
-    const history = logs.flatMap((l) => {
-      const day = dayOf.get(l.exerciseId)
-      return day ? [{ day, date: l.date, at: l.at }] : []
-    })
-    const id = suggestedDay(history, today, days.map((d) => d.id))
-    const day = days.find((d) => d.id === id)
-    return day ? { day, loggedToday: history.some((t) => t.date === today) } : null
-  })
-}
-
-const nextDayOrder = async (db: AppDb) =>
-  (await db.trainingDays.toArray()).reduce((max, d) => (d.archived ? max : Math.max(max, d.order + 1)), 0)
-
-export function addDay(db: AppDb, name: string): Promise<void> {
-  return db.transaction('rw', db.trainingDays, async () => {
-    await db.trainingDays.add({ id: newId(), name, order: await nextDayOrder(db), archived: false })
-  })
-}
-
-export async function renameDay(db: AppDb, id: string, name: string): Promise<void> {
-  if (!(await db.trainingDays.update(id, { name }))) throw new Error('Day not found')
-}
-
-/** The last visible day stays, so that there is always something to train. */
-export function setDayArchived(db: AppDb, id: string, archived: boolean): Promise<void> {
-  return db.transaction('rw', db.trainingDays, async () => {
-    const day = await db.trainingDays.get(id)
-    if (!day || day.archived === archived) return
-    if (archived && (await db.trainingDays.filter((d) => !d.archived).count()) < 2) throw new Error('Last day')
-    await db.trainingDays.put({ ...day, archived, order: archived ? day.order : await nextDayOrder(db) })
-  })
-}
-
-/**
- * Hides the current days and shows the program's. A program used before comes
- * back with the user's own names, exercises and history.
- */
-export function applyProgram(db: AppDb, program: Program): Promise<void> {
-  return db.transaction('rw', db.trainingDays, db.exercises, async () => {
-    const known = new Map((await db.trainingDays.toArray()).map((d) => [d.id, d]))
-    const { days, exercises } = programRows(program)
-    await db.trainingDays.bulkPut([...known.values()].map((d) => ({ ...d, archived: true })))
-    await db.trainingDays.bulkPut(days.map((d) => ({ ...d, name: known.get(d.id)?.name ?? d.name })))
-    await db.exercises.bulkAdd(exercises.filter((e) => !known.has(e.day)))
-  })
-}
+import { InputError } from './recipes'
 
 // ---- Sets ----
 
@@ -163,7 +81,7 @@ export type SetInput = Pick<SetLog, 'exerciseId' | 'date' | 'setIndex' | 'weight
 
 /** Adds the set, or updates the one already saved at the same position. */
 export function saveSet(db: AppDb, input: SetInput, now = new Date()): Promise<SetLog> {
-  return db.transaction('rw', db.setLogs, async () => {
+  return db.transaction('rw', db.setLogs, db.exercises, async () => {
     const existing = await db.setLogs
       .where('[exerciseId+date]')
       .equals([input.exerciseId, input.date])
@@ -171,6 +89,9 @@ export function saveSet(db: AppDb, input: SetInput, now = new Date()): Promise<S
       .first()
     const row: SetLog = { ...input, id: existing?.id ?? newId(), at: existing?.at ?? now.toISOString() }
     await db.setLogs.put(row)
+    // Zero marks a bodyweight exercise, which one with a weight is not.
+    if (input.weightKg > 0)
+      await db.exercises.where('id').equals(input.exerciseId).filter((e) => !e.incrementKg).modify({ incrementKg: 2.5 })
     return row
   })
 }
@@ -207,95 +128,129 @@ export function parseExercise(form: ExerciseForm): { fields: ExerciseFields } | 
   return { fields: { name, sets, repMin, repMax, restSec, incrementKg } }
 }
 
-export const byOrder = (a: Exercise, b: Exercise): number => a.order - b.order || a.id.localeCompare(b.id)
-
-async function activeExercises(db: AppDb, day: string): Promise<Exercise[]> {
-  const rows = await db.exercises.where('day').equals(day).toArray()
-  return rows.filter((e) => !e.archived).sort(byOrder)
-}
-
-const endOrder = async (db: AppDb, day: string) =>
-  Math.max(-1, ...(await activeExercises(db, day)).map((e) => e.order)) + 1
-
-export function addExercise(db: AppDb, day: string, fields: ExerciseFields): Promise<void> {
-  return db.transaction('rw', db.exercises, async () => {
-    await db.exercises.add({ ...fields, id: newId(), day, order: await endOrder(db, day), archived: false })
-  })
-}
-
 export async function updateExercise(db: AppDb, id: string, fields: ExerciseFields): Promise<void> {
   if (!(await db.exercises.update(id, fields))) throw new Error('Exercise not found')
 }
 
-export function moveExercise(db: AppDb, id: string, step: -1 | 1): Promise<void> {
-  return db.transaction('rw', db.exercises, async () => {
-    const exercise = await db.exercises.get(id)
-    if (!exercise) return
-    const list = await activeExercises(db, exercise.day)
-    const from = list.findIndex((e) => e.id === id)
-    const to = from + step
-    if (from < 0 || to < 0 || to >= list.length) return
-    ;[list[from], list[to]] = [list[to]!, list[from]!]
-    await db.exercises.bulkPut(list.map((e, order) => ({ ...e, order })))
-  })
+export async function setArchived(db: AppDb, id: string, archived: boolean): Promise<void> {
+  if (!(await db.exercises.update(id, { archived }))) throw new Error('Exercise not found')
 }
 
-/** Archiving hides an exercise; restoring puts it at the end of its day. */
-export function setArchived(db: AppDb, id: string, archived: boolean): Promise<void> {
-  return db.transaction('rw', db.exercises, async () => {
-    const exercise = await db.exercises.get(id)
-    if (!exercise || exercise.archived === archived) return
-    const order = archived ? exercise.order : await endOrder(db, exercise.day)
-    await db.exercises.put({ ...exercise, archived, order })
-  })
+const sameName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase('et') === b.trim().toLocaleLowerCase('et')
+
+export interface KnownExercise {
+  exercise: Exercise
+  last: Session | null
 }
 
-// ---- Own exercise, logged in one go ----
+/** Visible exercises, latest done first. Of two with one name only the latest is listed. */
+export function knownExercises(
+  exercises: readonly Exercise[], logs: readonly SetLog[], today: string,
+): KnownExercise[] {
+  const latest = new Map<string, string>()
+  for (const l of logs) if (l.date <= today && l.date > (latest.get(l.exerciseId) ?? '')) latest.set(l.exerciseId, l.date)
+  const date = (e: Exercise) => latest.get(e.id) ?? ''
+  const sorted = exercises.filter((e) => !e.archived)
+    .sort((a, b) => date(b).localeCompare(date(a)) || a.name.localeCompare(b.name, 'et'))
+  return sorted
+    .filter((e, i) => sorted.findIndex((o) => sameName(o.name, e.name)) === i)
+    .map((exercise) => ({
+      exercise,
+      last: date(exercise) ? {
+        date: date(exercise),
+        sets: logs.filter((l) => l.exerciseId === exercise.id && l.date === date(exercise)).sort(bySetIndex),
+      } : null,
+    }))
+}
 
-export interface CustomEntry {
+// ---- Entering an exercise ----
+
+export interface Entry {
   name: string
   sets: number
-  reps: number
-  weightKg: number
+  /** Null when unknown before the first set, for example to failure. */
+  reps: number | null
+  weightKg: number | null
 }
 
-export function parseCustom(form: Record<'name' | 'sets' | 'reps' | 'weight', string>): { entry: CustomEntry } | { error: string } {
+export function parseEntry(
+  form: Record<'name' | 'sets' | 'reps' | 'weight', string>, done: boolean,
+): { entry: Entry } | { error: string } {
   const name = form.name.trim()
   if (!name) return { error: 'Kirjuta harjutuse nimi.' }
   const sets = parseReps(form.sets)
   if (sets === null || sets > 10) return { error: 'Seeriaid peab olema 1–10.' }
   const reps = parseReps(form.reps)
-  if (reps === null) return { error: 'Sisesta korduste arv.' }
-  const weightKg = form.weight.trim() ? parseWeight(form.weight) : 0
-  if (weightKg === null) return { error: 'Sisesta kaal (0–1000, kuni 2 komakohta).' }
+  if (reps === null && (done || form.reps.trim())) return { error: 'Sisesta korduste arv.' }
+  const weightKg = parseWeight(form.weight)
+  if (weightKg === null && form.weight.trim()) return { error: 'Sisesta kaal (0–1000, kuni 2 komakohta).' }
   return { entry: { name, sets, reps, weightKg } }
 }
 
-/** Saves finished sets; a name new to this day becomes one of its exercises. */
-export function logCustom(db: AppDb, day: string, date: string, entry: CustomEntry, now = new Date()): Promise<void> {
+/** The exercise with this name, brought back if hidden, or a new one. */
+async function useExercise(db: AppDb, entry: Entry): Promise<Exercise> {
+  const same = (await db.exercises.toArray()).filter((e) => sameName(e.name, entry.name))
+  const logs = await db.setLogs.where('exerciseId').anyOf(same.map((e) => e.id)).toArray()
+  const known = knownExercises(same, logs, '9999-12-31')[0]?.exercise ?? same[0]
+  const exercise: Exercise = {
+    ...(known ?? {
+      id: newId(), day: 'own', order: 0, name: entry.name, repMin: Math.min(100, entry.reps ?? 8),
+      repMax: entry.reps ? Math.min(100, entry.reps + 2) : 12, restSec: 120, incrementKg: 0,
+    }),
+    sets: entry.sets,
+    archived: false,
+  }
+  // Zero marks a bodyweight exercise, which one with a weight is not.
+  if (!exercise.incrementKg && entry.weightKg) exercise.incrementKg = 2.5
+  await db.exercises.put(exercise)
+  return exercise
+}
+
+/** Prepares the exercise for logging set by set and returns its id. */
+export const startExercise = (db: AppDb, entry: Entry): Promise<string> =>
+  db.transaction('rw', db.exercises, db.setLogs, async () => (await useExercise(db, entry)).id)
+
+/** Saves all sets as done, after any sets already saved on that date. */
+export function logDone(db: AppDb, date: string, entry: Entry, now = new Date()): Promise<string> {
   return db.transaction('rw', db.exercises, db.setLogs, async () => {
-    const lower = entry.name.toLocaleLowerCase('et')
-    const same = (await db.exercises.where('day').equals(day).toArray())
-      .filter((e) => e.name.trim().toLocaleLowerCase('et') === lower)
-    const known = same.find((e) => !e.archived) ?? same[0]
-    const exercise: Exercise = known ?? {
-      id: newId(), day, order: 0, name: entry.name, sets: entry.sets, repMin: entry.reps,
-      repMax: entry.reps + 2, restSec: 120, incrementKg: 0, archived: true,
-    }
-    await db.exercises.put({
-      ...exercise,
-      order: exercise.archived ? await endOrder(db, day) : exercise.order,
-      archived: false,
-      // Zero marks a bodyweight exercise, which this no longer is.
-      incrementKg: exercise.incrementKg || (entry.weightKg > 0 ? 2.5 : 0),
-    })
-    const done = await db.setLogs.where('[exerciseId+date]').equals([exercise.id, date]).toArray()
-    const first = Math.max(-1, ...done.map((s) => s.setIndex)) + 1
+    const { id, incrementKg } = await useExercise(db, entry)
+    // Rolls back, so that a forgotten weight is never saved as zero.
+    if (entry.weightKg === null && incrementKg) throw new InputError('Sisesta kaal. Ilma raskuseta kirjuta 0.')
+    const before = await db.setLogs.where('[exerciseId+date]').equals([id, date]).toArray()
+    const first = Math.max(-1, ...before.map((s) => s.setIndex)) + 1
     await db.setLogs.bulkAdd(Array.from({ length: entry.sets }, (_, i) => ({
-      id: newId(), exerciseId: exercise.id, date, setIndex: first + i,
-      weightKg: entry.weightKg, reps: entry.reps, at: now.toISOString(),
+      id: newId(), exerciseId: id, date, setIndex: first + i,
+      weightKg: entry.weightKg ?? 0, reps: entry.reps!, at: now.toISOString(),
     })))
+    return id
   })
+}
+
+// ---- Own days ----
+
+/** Saves a named list of exercises; the same name replaces the earlier list. */
+export function saveDay(db: AppDb, name: string, exerciseIds: string[]): Promise<void> {
+  return db.transaction('rw', db.trainingDays, async () => {
+    const same = await db.trainingDays.filter((d) => sameName(d.name, name)).first()
+    await db.trainingDays.put({ id: same?.id ?? newId(), name: name.trim(), exerciseIds: [...exerciseIds] })
+  })
+}
+
+export const deleteDay = (db: AppDb, id: string): Promise<void> => db.trainingDays.delete(id)
+
+/** Exercises of the day that still exist and are not hidden. */
+export const exercisesOf = (day: TrainingDay, exercises: readonly Exercise[]): Exercise[] =>
+  day.exerciseIds.flatMap((id) => exercises.find((e) => e.id === id && !e.archived) ?? [])
+
+/** Names of the exercises on the latest training date up to today. */
+export async function loadLastWorkout(db: AppDb, today: string): Promise<{ date: string; names: string[] } | null> {
+  const newest = await db.setLogs.where('date').belowOrEqual(today).last()
+  if (!newest) return null
+  const logs = await db.setLogs.where('date').equals(newest.date).toArray()
+  const ids = [...new Set(logs.sort((a, b) => (a.at < b.at ? -1 : 1)).map((l) => l.exerciseId))]
+  const names = (await db.exercises.bulkGet(ids)).flatMap((e) => (e ? [e.name] : []))
+  return { date: newest.date, names }
 }
 
 // ---- Badminton ----
