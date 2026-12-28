@@ -1,7 +1,7 @@
 # Plan
 
 ## Starting facts
-- Kitchen (Haapsalu, Mon-Thu): hob with pan and pots, microwave. No oven, no
+- Kitchen (Mon-Thu): hob with pan and pots, microwave. No oven, no
   freezer: recipes must fit that, and leftovers are used within the week.
 - Pantry at start: salt, pepper, spices (always available, never priced) and
   cooking oil (editable amount).

@@ -1,4 +1,5 @@
 import type { AppDb } from './db'
+import { addMeals } from './meals'
 import { convertDays, withoutUnusedSeeds } from './oldExercises'
 import { SCHEMA_VERSION, TABLES, type Row } from './schema'
 
@@ -29,6 +30,13 @@ const BACKUP_MIGRATIONS: Record<number, (tables: Backup['tables']) => Backup['ta
     const kept = withoutUnusedSeeds(exercises!, setLogs!)
     // Version 2 had no days: a missing table stays missing, so the current days are left alone.
     return { ...tables, exercises: kept, ...(trainingDays && { trainingDays: convertDays(trainingDays, kept) }) }
+  },
+  // Version 5 gave recipes a meal and added new ones.
+  4: (tables) => {
+    const { ingredients, packages, recipes } = tables
+    // Version 1 had no food; a broken file goes on to validation as it is.
+    if (![ingredients, packages, recipes].every((t) => Array.isArray(t) && t.every(isRecord))) return tables
+    return { ...tables, ...addMeals({ ingredients: ingredients!, packages: packages!, recipes: recipes! }) }
   },
 }
 

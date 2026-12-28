@@ -23,6 +23,8 @@ export interface Settings {
   goal: Goal | null
   /** Allergies and disliked food, as free text. */
   avoid: string
+  /** Ingredients whose recipes stay out of the menu. */
+  avoidIngredients: string[]
   /** Colours as #rrggbb, as picked; theme.ts keeps the text readable. */
   accent: string
   background: string
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   heightCm: null,
   goal: null,
   avoid: '',
+  avoidIngredients: [],
   accent: DEFAULT_ACCENT,
   background: DEFAULT_BACKGROUND,
   photoDim: 65,
@@ -145,10 +148,14 @@ export interface Amount {
   amount: number
 }
 
+export type Meal = 'breakfast' | 'dinner' | 'snack'
+
 export interface Recipe {
   id: string
   name: string
-  /** Per dinner: every recipe makes one portion. */
+  /** Only dinners go into the menu. */
+  meal: Meal
+  /** Per meal: every recipe makes one portion. */
   kcal: number
   protein: number
   /** True until the user has entered their own nutrition values. */
@@ -211,6 +218,15 @@ export interface ShoppingItem {
   order: number
 }
 
+/** One visit to a shop. */
+export interface Purchase {
+  id: string
+  date: string
+  cents: number
+  /** Goods without a price, which the sum leaves out. */
+  unpriced: number
+}
+
 export type Row = Record<string, unknown>
 
 const isPositiveInt = (v: unknown) => Number.isInteger(v) && (v as number) > 0
@@ -235,6 +251,7 @@ function isSettings(row: Row): boolean {
     (s.heightCm === null || isPositiveInt(s.heightCm)) &&
     [null, 'gain', 'keep', 'lose'].includes(s.goal as string | null) &&
     typeof s.avoid === 'string' &&
+    Array.isArray(s.avoidIngredients) && s.avoidIngredients.every((v) => typeof v === 'string') &&
     isHexColor(s.accent) && isHexColor(s.background) &&
     isPositiveInt(s.photoDim) && (s.photoDim as number) <= 100 &&
     isIsoOrNull(s.lastBackupAt)
@@ -293,7 +310,7 @@ export const TABLES: Record<string, TableInfo> = {
   recipes: {
     since: 2,
     isValid: shape({
-      id, name: str, kcal: int, protein: int, estimated: bool, minutes: int, steps: str,
+      id, name: str, meal: oneOf('breakfast', 'dinner', 'snack'), kcal: int, protein: int, estimated: bool, minutes: int, steps: str,
       ingredients: list(amount), archived: bool,
     }),
   },
@@ -321,6 +338,7 @@ export const TABLES: Record<string, TableInfo> = {
     }),
   },
   trainingDays: { since: 3, isValid: shape({ id, name: str, exerciseIds: list(id) }) },
+  purchases: { since: 5, isValid: shape({ id, date, cents: int, unpriced: int }) },
   weights: { since: 3, isValid: shape({ date, kg: num }) },
   images: {
     since: 3,
@@ -328,4 +346,4 @@ export const TABLES: Record<string, TableInfo> = {
   },
 }
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5

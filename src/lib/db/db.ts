@@ -2,10 +2,11 @@ import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import {
   SCHEMA_VERSION,
   type BadmintonLog, type DayLog, type Exercise, type Ingredient, type Package,
-  type PantryItem, type Recipe, type SetLog, type Settings, type ShoppingItem,
+  type PantryItem, type Purchase, type Recipe, type SetLog, type Settings, type ShoppingItem,
   type StoredImage, type Todo, type TrainingDay, type WeekPlan, type WeightLog,
 } from './schema'
 import { convertDays, withoutUnusedSeeds } from './oldExercises'
+import { addMeals } from './meals'
 import { seedRows } from './seed'
 
 export class AppDb extends Dexie {
@@ -24,6 +25,7 @@ export class AppDb extends Dexie {
   trainingDays!: EntityTable<TrainingDay, 'id'>
   weights!: EntityTable<WeightLog, 'date'>
   images!: EntityTable<StoredImage, 'id'>
+  purchases!: EntityTable<Purchase, 'id'>
 
   constructor(name = 'paevik') {
     super(name)
@@ -52,6 +54,13 @@ export class AppDb extends Dexie {
       await tx.table('trainingDays').clear()
       await tx.table('trainingDays').bulkAdd(days)
       await tx.table('exercises').bulkDelete(all.filter((e) => !kept.has(e)).map((e) => e.id))
+    })
+    this.version(5).stores({ purchases: 'id, date' }).upgrade(async (tx) => {
+      const [ingredients, packages, recipes] = await Promise.all(
+        ['ingredients', 'packages', 'recipes'].map((name) => tx.table(name).toArray()),
+      )
+      const food = addMeals({ ingredients: ingredients!, packages: packages!, recipes: recipes! })
+      for (const [name, rows] of Object.entries(food)) await tx.table(name).bulkPut(rows)
     })
     // A new database skips upgrades and only fires populate.
     this.on('populate', (tx) => add(tx, seedRows()))

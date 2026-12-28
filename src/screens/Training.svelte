@@ -4,6 +4,7 @@
   import EntryForm from '../components/training/EntryForm.svelte'
   import ExerciseBlock from '../components/training/ExerciseBlock.svelte'
   import ExerciseEditor from '../components/training/ExerciseEditor.svelte'
+  import ImportWorkout from '../components/training/ImportWorkout.svelte'
   import SaveDay from '../components/training/SaveDay.svelte'
   import { localDate } from '../lib/dates'
   import { db } from '../lib/db/db'
@@ -130,6 +131,8 @@
   {/each}
 
   {#if visible.length}<SaveDay exerciseIds={visible} />{/if}
+
+  <ImportWorkout />
 
   <Badminton {today} />
 

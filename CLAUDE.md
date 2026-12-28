@@ -43,6 +43,7 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   in backups: iOS may close the app between sets.
 - `progress.ts` holds the chart data, the next workout (the named one that has
   waited longest) and the rule for the backup reminder.
+- A shared workout (`shareWorkout.ts`) is plain text with names and sets, never results.
 - To-dos were removed from the UI; the `todos` table stays for old backups.
 
 ## Food flow
@@ -52,6 +53,13 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - `goods.ts` reads free text: pantry notes (unknown goods become ingredients
   without packages) and receipts. The app has no image recognition; the user's AI
   app turns the photo into text, and prices are saved only after confirmation.
+- `swapDinner` changes one dinner and renews the list with the planner's `fixed`
+  dinners. Leaving goods from the list always goes through `bank`, which records
+  what they cost in `purchases`.
+- Own shopping items marked as food carry an `ingredientId`, so they are stocked.
+- `avoidIngredients` keeps recipes out of the menu; `avoid` is free text for the advisor.
+- Every recipe has a `meal`; only dinners are planned. Calorie groups (`meals.ts`)
+  are worked out from kcal, never stored.
 - Coffee milk is the ingredient `piim`, settled when a later week is planned.
 
 ## Timetable

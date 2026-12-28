@@ -5,7 +5,7 @@
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import { formatDecimal } from '../lib/numbers'
-  import { exerciseProgress, type Point } from '../lib/progress'
+  import { exerciseProgress, stalledFor, type Point } from '../lib/progress'
   import { today } from '../lib/recipes'
   import { knownExercises } from '../lib/training'
 
@@ -22,6 +22,11 @@
   let chosen = $state('')
   const exercise = $derived(done.find((e) => e.id === chosen) ?? done[0])
   const progress = $derived(exercise && $data ? exerciseProgress($data.logs, exercise.id, $today) : null)
+  const stalled = $derived(progress ? stalledFor(progress, $today) : 0)
+  const others = $derived(done.filter((e) => {
+    const p = e.id !== exercise?.id && exerciseProgress($data!.logs, e.id, $today)
+    return p && stalledFor(p, $today) > 0
+  }))
   const weights = $derived<Point[]>(
     ($data?.weights ?? []).filter((w) => w.date <= $today).map((w) => ({ date: w.date, value: w.kg })),
   )
@@ -57,6 +62,12 @@
         Parim: {progress.unit === 'kg' ? `${formatDecimal(progress.best.weightKg)} kg × ${progress.best.reps}` : `${progress.best.reps} kordust`}
         <span class="muted small">{formatShortDate(progress.best.date)}</span>
       </p>
+      {#if stalled}
+        <p>Viimased {stalled} trenni pole seda ületanud. Proovi järgmisel korral üks kordus rohkem.</p>
+      {/if}
+      {#if others.length}
+        <p class="muted small">Paigal ka: {others.map((e) => e.name).join(', ')}.</p>
+      {/if}
       {#if progress.points.length > 1}
         {#key exercise.id}<LineChart label={exercise.name} unit={progress.unit} points={progress.points} />{/key}
         <p class="muted small">{progress.unit === 'kg' ? 'Iga trenni raskeim seeria.' : 'Iga trenni pikim seeria.'}</p>

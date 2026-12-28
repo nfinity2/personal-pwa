@@ -34,6 +34,13 @@ export function exerciseProgress(logs: readonly SetLog[], exerciseId: string, to
   return { unit, points, best }
 }
 
+/** Workouts since the best result, when it has stood for a month of regular training; otherwise 0. */
+export function stalledFor({ points, best }: Progress, today: string): number {
+  const last = points.at(-1)!.date
+  const since = points.filter((p) => p.date > best.date).length
+  return since >= 4 && daysBetween(best.date, last) >= 28 && daysBetween(last, today) <= 21 ? since : 0
+}
+
 export interface Scale {
   min: number
   max: number

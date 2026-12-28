@@ -3,6 +3,7 @@
   import { db } from '../../lib/db/db'
   import { live } from '../../lib/db/live'
   import { today } from '../../lib/recipes'
+  import { copyText, shareText } from '../../lib/share'
 
   const query = $derived.by(() => {
     const day = $today
@@ -13,25 +14,12 @@
   const canShare = typeof navigator.share === 'function'
   let message = $state('')
 
-  async function copy() {
-    if (!question) return
-    try {
-      await navigator.clipboard.writeText(question)
-      message = 'Kopeeritud. Kleebi see oma AI-rakendusse.'
-    } catch (err) {
-      console.warn(err)
-      message = 'Kopeerida ei saanud. Ava küsimus ja kopeeri tekst käsitsi.'
-    }
-  }
-
-  async function share() {
+  async function send(how: typeof copyText) {
     if (!question) return
     message = ''
-    try {
-      await navigator.share({ text: question })
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) await copy()
-    }
+    const result = await how(question)
+    if (result === 'copied') message = 'Kopeeritud. Kleebi see oma AI-rakendusse.'
+    else if (result === 'failed') message = 'Kopeerida ei saanud. Ava küsimus ja kopeeri tekst käsitsi.'
   }
 </script>
 
@@ -43,9 +31,9 @@
     </p>
     <div class="actions">
       {#if canShare}
-        <button type="button" class="btn" onclick={share}>Küsi AI-lt</button>
+        <button type="button" class="btn" onclick={() => send(shareText)}>Küsi AI-lt</button>
       {/if}
-      <button type="button" class="btn" onclick={copy}>Kopeeri küsimus</button>
+      <button type="button" class="btn" onclick={() => send(copyText)}>Kopeeri küsimus</button>
     </div>
     <p class="small" role="status">{message}</p>
     <details>

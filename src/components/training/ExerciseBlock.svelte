@@ -1,3 +1,22 @@
+<script module lang="ts">
+  interface Draft {
+    /** Typed text per set; a set without an entry shows its prefill. */
+    weights: Record<number, string>
+    reps: Record<number, string>
+    wanted: number
+  }
+  /** Unsaved input by exercise and date, so that looking at another tab does not lose it. */
+  const drafts = new Map<string, Draft>()
+
+  function draftOf(key: string): Draft {
+    const known = drafts.get(key)
+    if (known) return known
+    const draft = $state<Draft>({ weights: {}, reps: {}, wanted: 0 })
+    drafts.set(key, draft)
+    return draft
+  }
+</script>
+
 <script lang="ts">
   import { formatShortDate } from '../../lib/dates'
   import { db } from '../../lib/db/db'
@@ -23,18 +42,20 @@
   }
   let { exercise, logs, today, plan, onremove }: Props = $props()
 
+  // The parent keys this component by exercise and date.
+  // svelte-ignore state_referenced_locally
+  const draftKey = `${exercise.id}:${today}`
+  const draft = draftOf(draftKey)
+  const { weights, reps } = draft
+
   const last = $derived(lastSession(logs, exercise.id, today))
   const todaySets = $derived(logs.filter((l) => l.date === today).sort((a, b) => a.setIndex - b.setIndex))
   const used = $derived(Math.max(plan ? plan.from + plan.entry.sets : exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
-  let wanted = $state(0)
-  const count = $derived(Math.max(used, wanted))
+  const count = $derived(Math.max(used, draft.wanted))
   const rows = $derived(
     Array.from({ length: count }, (_, i) => ({ i, saved: todaySets.find((s) => s.setIndex === i) })),
   )
 
-  // Typed text per set; a set without an entry shows its prefill.
-  let weights = $state<Record<number, string>>({})
-  let reps = $state<Record<number, string>>({})
   let editing = $state<number | null>(null)
   let invalid = $state<{ i: number; weight: boolean; reps: boolean } | null>(null)
   let failed = $state('')
@@ -205,13 +226,13 @@
   {#if failed}<p class="error small" role="alert">{failed}</p>{/if}
 
   <div class="extra">
-    <button type="button" class="plain" onclick={() => (wanted = count + 1)}>Lisa seeria</button>
+    <button type="button" class="plain" onclick={() => (draft.wanted = count + 1)}>Lisa seeria</button>
     {#if count > used}
-      <button type="button" class="plain" onclick={() => { clearDraft(count - 1); wanted = count - 1 }}>
+      <button type="button" class="plain" onclick={() => { clearDraft(count - 1); draft.wanted = count - 1 }}>
         Eemalda lisaseeria
       </button>
     {/if}
-    {#if onremove}<button type="button" class="plain" onclick={onremove}>Loobu harjutusest</button>{/if}
+    {#if onremove}<button type="button" class="plain" onclick={() => { drafts.delete(draftKey); onremove() }}>Loobu harjutusest</button>{/if}
   </div>
 </section>
 

@@ -34,6 +34,8 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - Kui eelmine kord tulid kõik seeriad täis, pakub rakendus suuremat kaalu („Proovi … kg“).
 - „Jäta tänased harjutused trennina meelde“: anna nimi ja vajuta „Jäta meelde“. Salvestatud trenn ilmub jaotisse „Minu trennid“ ja avaneb ühe puudutusega.
 - „Vaata arengut“: iga harjutuse raskeim seeria ajas, sinu parim tulemus ja kehakaalu graafik.
+- Kui parim tulemus on kuu aega paigal seisnud, on see „Vaata arengut“ lehel kirjas.
+- Trenni jagamine: „Muuda harjutusi“, „Saada“. Sõber kleebib sõnumi kohta „Lisa sõbra trenn“. Sinu raskusi ega tulemusi sõnumis pole.
 - „Muuda harjutusi“: nimi, seeriad, korduste vahemik, puhkus ja kaalu samm. Seal saab harjutuse peita või taastada ja salvestatud trenni kustutada.
 - Sulgpall: kuupäev ja kestus (60, 90, 120 min või „Oma aeg“), siis „Lisa sulgpall“.
 
@@ -44,13 +46,18 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - „Koosta menüü“ teeb õhtusöökide plaani esmaspäevast neljapäevani. Alates reedest planeeritakse järgmine nädal.
 - Rakendus valib sisestatud hindade järgi odavaima sobiva menüü. See arvestab, mis sul kapis on ja kui palju kaloreid õhtusöögis vähemalt olema peab.
 - Menüü juures on ostude summa, pood ja eelarve. Kui eelarvest jääb puudu, on see kirjas.
+- „Vaheta õhtusöök“ asendab ühe õhtu roa, näitab hinnavahet ja uuendab ostunimekirja.
+- Profiilis „Menüüst välja“ märgitud ainetega retsepte menüüsse ei panda.
 - Puuduva hinnaga retseptid jäävad välja. Rakendus näitab, mis hinnad puudu on.
 - „Märgi tehtuks“ võtab ained kapist maha. „Võta tagasi“ paneb need tagasi.
 - Lehe lõpus on „Nädala nõuandja“.
 
 **Retseptid**
 
-- Kaasas on 12 retsepti, mis valmivad pliidil või mikrolaineahjus. Kalorid ja valk on hinnangulised.
+- Jaotus toidukorra järgi (Hommik, Õhtu, Vahepala) ja kalorite järgi: alla 500, 500–899 ja vähemalt 900 kcal.
+- „Lisa ained ostunimekirja“ lisab retsepti puuduvad ained.
+- Menüüsse lähevad ainult õhtusöögid, mis ületavad Seadetes määratud kalorite piiri.
+- Kaasas on 26 retsepti, mis valmivad pliidil, mikrolaineahjus või ilma kuumutamata. Kalorid ja valk on hinnangulised.
 - „Uus retsept“, „Muuda“ ja „Eemalda retsept“. Eemaldatud retsepti saab taastada.
 
 **Kapp**
@@ -69,12 +76,13 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 
 - Ostunimekiri menüü põhjal: „Osta“ ja „Korvis“, kogusumma ja korvi summa.
 - Hinnata kaup on märgitud („hinnata“). Siis pole summa täielik.
-- „Lisa ise“: oma kaup ja soovi korral hind.
-- „Ostud tehtud“ viib linnukesega kaubad kappi ja eemaldab need nimekirjast.
+- „Lisa ise“: oma kaup ja soovi korral hind, näiteks `Riis 500 g`. Linnuke „Toit: pane pärast ostu kappi“ viib selle pärast ostu kappi.
+- „Ostud tehtud“ viib linnukesega toidud kappi, kirjutab summa kulutustesse ja eemaldab read nimekirjast.
+- „Vaata kulutusi“: see nädal, see kuu ja eelmine kuu. Ostu saab lisada ka käsitsi.
 
 ### Seaded
 
-- Profiil: „Nimi“, „Sünniaasta“, „Pikkus“, „Kaal täna“, „Kaalu eesmärk“, „Allergiad ja mida ma ei söö“.
+- Profiil: „Nimi“, „Sünniaasta“, „Pikkus“, „Kaal täna“, „Kaalu eesmärk“, „Allergiad ja mida ma ei söö“, „Menüüst välja“.
 - Välimus: „Põhivärv“, „Tausta värv“, taustapilt ja „Pildi tumedus“. „Taasta algne välimus“ võtab muudatused tagasi.
 - Toit: „Päeva eesmärk“, „Õhtusöök vähemalt“, „Nädala eelarve“, „Pood“, „Õhtusööke nädalas“, „Kohvipiim nimekirja“ ja „Kohvipiima nädalas“.
 - Kool: „Tunniplaani link“ (peab algama `https://`).
@@ -133,6 +141,7 @@ Telefonist läheb välja ainult see, mida ise jagad või avad:
 
 - Nädala nõuandja küsimus. Selles on profiil ilma nimeta, toidu seaded, menüü, kapp, ostunimekiri ja hinnad.
 - Tšeki pilt koos juhisega. Juhises on koostisainete nimed.
+- Sõbrale saadetud trenn: trenni nimi, harjutused ja seeriad.
 - Varukoopia fail.
 - Tunniplaani link, mis avaneb brauseris.
 
@@ -141,7 +150,7 @@ Rakenduse enda failid ja uuendused tulevad GitHub Pagesist.
 ## Piirangud
 
 - Ainult tume kujundus.
-- Menüü ei arvesta allergiaid. Eemalda sobimatud retseptid ise.
+- Menüü vaatab ainult retsepti koostisaineid. Jälgi ja maitseaineid see ei kontrolli: allergia korral loe pakendit.
 - Apple Healthiga ühendust pole.
 - Tunniplaan on ainult link. Rakendus tunde ei loe.
 - Kalorid kirjutad ise.

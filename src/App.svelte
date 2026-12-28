@@ -9,6 +9,7 @@
   import { requestPersistence } from './lib/storage'
   import Food from './screens/Food.svelte'
   import Progress from './screens/Progress.svelte'
+  import Spending from './screens/Spending.svelte'
   import Settings from './screens/Settings.svelte'
   import Shopping from './screens/Shopping.svelte'
   import Today from './screens/Today.svelte'
@@ -32,6 +33,8 @@
       <Training />
     {:else if $route === 'toit'}
       <Food />
+    {:else if $route === 'pood' && $subpath[0] === 'kulutused'}
+      <Spending />
     {:else}
       <Shopping />
     {/if}

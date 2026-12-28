@@ -23,6 +23,18 @@
   ]
   const thisYear = new Date().getFullYear()
   const weights = live(async () => weightTrend(await db.weights.toArray(), localDate()))
+  /** Only what recipes use can change the menu. */
+  const foods = live(async () => {
+    const used = new Set((await db.recipes.toArray()).flatMap((r) => r.ingredients.map((a) => a.ingredientId)))
+    return (await db.ingredients.toArray()).filter((i) => !i.always && used.has(i.id))
+      .sort((a, b) => a.name.localeCompare(b.name, 'et'))
+  })
+  const toggle = (id: string) =>
+    void save({
+      avoidIngredients: settings.avoidIngredients.includes(id)
+        ? settings.avoidIngredients.filter((other) => other !== id)
+        : [...settings.avoidIngredients, id],
+    })
   let error = $state('')
 
   // Clearing removes only today's entry, never the history.
@@ -57,12 +69,27 @@
 <label class="text" for="profile-avoid">Allergiad ja mida ma ei söö</label>
 <input id="profile-avoid" class="box" type="text" autocomplete="off" maxlength="200" value={untrack(() => settings.avoid)}
   oninput={(e) => void save({ avoid: e.currentTarget.value.trim() })} />
+<p class="muted small">See tekst ja kõik muu peale nime läheb nädala nõuandja küsimusse.</p>
+
+<h3 id="avoid-title">Menüüst välja</h3>
+<p class="muted small">Puuduta aineid, mida sa ei söö. Nendega retsepte menüüsse ei panda.</p>
+<div class="chips" role="group" aria-labelledby="avoid-title">
+  {#each $foods ?? [] as food (food.id)}
+    <button type="button" aria-pressed={settings.avoidIngredients.includes(food.id)} onclick={() => toggle(food.id)}>
+      {food.name}
+    </button>
+  {/each}
+</div>
 <p class="muted small">
-  Kõik peale nime läheb nädala nõuandja küsimusse. Menüü allergiaid ise ei arvesta: peida sobimatud retseptid.
+  Allergia korral loe alati ka pakendit: Päevik vaatab ainult retsepti aineid, mitte jälgi ega maitseaineid.
 </p>
 
 <style>
   h2 { margin-bottom: 8px; }
+  h3 { margin: 16px 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .chips button { min-height: 48px; padding: 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .chips [aria-pressed='true'] { border-color: var(--accent); color: var(--accent); font-weight: 600; text-decoration: line-through; }
   .text { display: block; margin-top: 8px; }
   .box {
     width: 100%;

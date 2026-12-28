@@ -4,8 +4,9 @@
   import { live } from '../lib/db/live'
   import type { ShoppingItem } from '../lib/db/schema'
   import { finishShopping } from '../lib/food'
+  import { addOwnItem, removeItem } from '../lib/goods'
   import { formatCents } from '../lib/numbers'
-  import { addManualItem, attempt, removeItem, setChecked } from '../lib/recipes'
+  import { attempt, setChecked } from '../lib/recipes'
 
   const query = live(async () => ({
     items: await db.shopping.toArray(),
@@ -35,6 +36,7 @@
 
   let name = $state('')
   let price = $state('')
+  let toPantry = $state(true)
   let error = $state('')
   let formError = $state('')
   let busy = $state(false)
@@ -53,7 +55,7 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault()
-    formError = await attempt(() => addManualItem(db, name, price))
+    formError = await attempt(() => addOwnItem(db, name, price, toPantry))
     if (formError) return
     name = ''
     price = ''
@@ -93,7 +95,7 @@
               <input type="checkbox" checked={item.checked} onchange={(e) => toggle(item, e.currentTarget.checked)} />
               <span class="what">
                 <span class="name">{item.name}</span>
-                {#if item.size}
+                {#if item.size && item.size * item.count > 1}
                   <span class="muted small">{item.count} × {item.size} {units.get(item.ingredientId ?? '') ?? ''}</span>
                 {/if}
               </span>
@@ -114,7 +116,7 @@
 
   {#if items.length}
     <button type="button" class="btn primary" disabled={busy || !ticked.length} onclick={finish}>Ostud tehtud</button>
-    <p class="muted small hint">Linnukesega kaubad lähevad kappi ja kaovad nimekirjast.</p>
+    <p class="muted small hint">Linnukesega toidud lähevad kappi, summa kulutustesse ja read kaovad nimekirjast.</p>
   {/if}
 
   <form onsubmit={add}>
@@ -123,9 +125,12 @@
     <input id="item-name" bind:this={nameInput} bind:value={name} type="text" autocomplete="off" enterkeyhint="done" />
     <label for="item-price">Hind (€), kui tead</label>
     <input id="item-price" bind:value={price} type="text" inputmode="decimal" autocomplete="off" />
+    <label class="pantry"><input type="checkbox" bind:checked={toPantry} /> Toit: pane pärast ostu kappi</label>
     <button class="btn">Lisa nimekirja</button>
     <p class="error small" role="status">{formError}</p>
   </form>
+
+  <a class="link" href="#/pood/kulutused">Vaata kulutusi</a>
 {/if}
 
 <style>
@@ -149,7 +154,8 @@
   .btn.primary { margin-top: 16px; }
   .hint { margin-top: 8px; }
   form { display: grid; gap: 8px; margin-top: 12px; }
-  form input {
+  .pantry { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+  form input:not([type='checkbox']) {
     width: 100%;
     height: 48px;
     padding: 0 12px;

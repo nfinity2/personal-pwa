@@ -2,6 +2,8 @@
   import { db } from '../../lib/db/db'
   import type { Exercise, TrainingDay } from '../../lib/db/schema'
   import { formatDecimal } from '../../lib/numbers'
+  import { shareText } from '../../lib/share'
+  import { workoutText } from '../../lib/shareWorkout'
   import {
     deleteDay, exercisesOf, parseExercise, setArchived, updateExercise,
     type ExerciseForm,
@@ -24,6 +26,7 @@
   let form = $state<ExerciseForm | null>(null)
   let editingId = $state<string | null>(null)
   let message = $state('')
+  let notice = $state('')
   let busy = $state(false)
 
   function start(exercise: Exercise) {
@@ -67,6 +70,12 @@
     if (await write(() => updateExercise(db, id, result.fields))) {
       form = null
     }
+  }
+
+  async function send(day: TrainingDay) {
+    const url = location.origin + location.pathname
+    const result = await shareText(workoutText(day.name, exercisesOf(day, exercises), url))
+    notice = result === 'copied' ? 'Kopeeritud. Kleebi see sõnumisse.' : result === 'failed' ? 'Saata ei õnnestunud.' : ''
   }
 
   async function archive(id: string) {
@@ -129,11 +138,16 @@
               {day.name}
               <span class="muted small">{exercisesOf(day, exercises).map((e) => e.name).join(', ')}</span>
             </span>
+            {#if exercisesOf(day, exercises).length}
+              <button type="button" class="link" aria-label="Saada trenn {day.name} sõbrale"
+                onclick={() => send(day)}>Saada</button>
+            {/if}
             <button type="button" class="link" aria-label="Kustuta trenn {day.name}"
               onclick={() => write(() => deleteDay(db, day.id))}>Kustuta</button>
           </li>
         {/each}
       </ul>
+      <p class="muted small" role="status">{notice || 'Sõber saab harjutused ja seeriad, mitte sinu raskusi.'}</p>
     {/if}
 
     {#if archived.length}

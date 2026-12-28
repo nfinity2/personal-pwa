@@ -37,6 +37,8 @@ export function buildQuestion(data: AdvisorData, today: string): string {
     data.weightKg !== null && `Kaal: ${formatDecimal(data.weightKg, 1)} kg`,
     s.goal && `Eesmärk: ${GOALS[s.goal]}`,
     s.avoid && `Allergiad ja mida ma ei söö: ${s.avoid}`,
+    s.avoidIngredients.length > 0 &&
+      `Väldin: ${s.avoidIngredients.map((id) => ingredients.get(id)?.name ?? id).join(', ')}`,
   ].filter((line) => typeof line === 'string' && line !== '')
 
   return [

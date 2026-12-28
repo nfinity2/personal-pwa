@@ -3,10 +3,11 @@ import { readable } from 'svelte/store'
 import { localDate } from './dates'
 import type { AppDb } from './db/db'
 import type {
-  Ingredient, Package, PantryItem, Recipe, Settings, ShoppingItem, Store, Unit,
+  Ingredient, Meal, Package, PantryItem, Recipe, Settings, ShoppingItem, Store, Unit,
 } from './db/schema'
 import { COFFEE_MILK_ID } from './food'
 import { newId } from './id'
+import { InputError } from './inputError'
 import { parseDecimal } from './numbers'
 import { planDinners, type PlannerReport } from './planner/planner'
 
@@ -24,8 +25,7 @@ export const today = readable(localDate(), (set) => {
   return () => document.removeEventListener('visibilitychange', update)
 })
 
-/** An error whose message is shown to the user as it is. */
-export class InputError extends Error {}
+export { InputError }
 
 /** Runs a write and returns the message to show, or an empty string when it succeeded. */
 export async function attempt(write: () => Promise<unknown>): Promise<string> {
@@ -65,6 +65,7 @@ export interface RecipeDraft {
   /** Null for a new recipe. */
   id: string | null
   name: string
+  meal: Meal
   kcal: string
   protein: string
   minutes: string
@@ -76,6 +77,7 @@ export function toDraft(recipe?: Recipe): RecipeDraft {
   return {
     id: recipe?.id ?? null,
     name: recipe?.name ?? '',
+    meal: recipe?.meal ?? 'dinner',
     kcal: recipe ? String(recipe.kcal) : '',
     protein: recipe ? String(recipe.protein) : '',
     minutes: recipe ? String(recipe.minutes) : '',
@@ -110,6 +112,7 @@ export function saveRecipe(db: AppDb, draft: RecipeDraft): Promise<string> {
     const recipe: Recipe = {
       id: draft.id ?? newId(),
       name: draft.name.trim(),
+      meal: draft.meal,
       kcal,
       protein,
       // Own nutrition values are no longer estimates.
@@ -234,14 +237,17 @@ export async function setPantryAmount(
 
 // ---- Shopping ----
 
-export function addManualItem(db: AppDb, name: string, price: string): Promise<void> {
+/** Pantry goods the line stands for; null for anything else. */
+export type GoodsLink = Pick<ShoppingItem, 'ingredientId' | 'size'>
+
+export function addManualItem(db: AppDb, name: string, price: string, link?: GoodsLink): Promise<void> {
   return db.transaction('rw', db.shopping, async () => {
     if (!name.trim()) throw new InputError('Sisesta kauba nimi.')
     const priceCents = parsePrice(price)
     if (priceCents === undefined) throw new InputError('Hind peab olema nullist suurem, näiteks 1,25.')
     const order = (await db.shopping.toArray()).reduce((max, i) => Math.max(max, i.order + 1), 0)
     const item: ShoppingItem = {
-      id: newId(), name: name.trim(), ingredientId: null, size: null, count: 1, priceCents,
+      id: newId(), name: name.trim(), ingredientId: null, size: null, ...link, count: 1, priceCents,
       priceDate: priceCents === null ? null : localDate(), checked: false, source: 'manual', order,
     }
     await db.shopping.add(item)
@@ -250,10 +256,6 @@ export function addManualItem(db: AppDb, name: string, price: string): Promise<v
 
 export async function setChecked(db: AppDb, id: string, checked: boolean): Promise<void> {
   await db.shopping.update(id, { checked })
-}
-
-export async function removeItem(db: AppDb, id: string): Promise<void> {
-  await db.shopping.delete(id)
 }
 
 // ---- Plan report ----
@@ -272,6 +274,7 @@ export function planReport({ settings, recipes, ingredients, packages, pantry }:
     store: settings.store,
     dinners: 0,
     minKcal: settings.minDinnerKcal,
+    avoid: settings.avoidIngredients,
     budgetCents: settings.budgetCents,
     recipes,
     ingredients,

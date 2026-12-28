@@ -14,6 +14,10 @@ export interface PlannerInput {
   pantry: Record<string, number>
   /** Null when coffee milk is off. */
   coffeeMilk: { ingredientId: string; amount: number } | null
+  /** Recipes with any of these ingredients are never chosen. */
+  avoid?: readonly string[]
+  /** The dinners are already chosen: only work out the shopping for them. */
+  fixed?: readonly string[]
 }
 
 export interface Purchase {
@@ -45,6 +49,8 @@ export interface PlannerReport {
   missingPrices: MissingPrices[]
   /** Recipes left out because they are below the minimum kcal. */
   belowMinKcal: string[]
+  /** Recipes left out because of an avoided ingredient. */
+  avoided: string[]
   /** Coffee milk to buy that has no price, so it is not in the total. */
   unpricedCoffeeMilk: { ingredientId: string; amount: number } | null
 }
@@ -58,7 +64,9 @@ export type PlannerResult = PlannerReport &
 
 /** Searches every combination of recipes and returns the cheapest valid plan. */
 export function planDinners(input: PlannerInput): PlannerResult {
-  const { store, dinners, minKcal, budgetCents, coffeeMilk } = input
+  const { store, minKcal, budgetCents, coffeeMilk, fixed } = input
+  const dinners = fixed ? fixed.length : input.dinners
+  const avoid = new Set(input.avoid)
   const always = new Set(input.ingredients.filter((i) => i.always).map((i) => i.id))
   const have = (id: string) => input.pantry[id] ?? 0
 
@@ -73,13 +81,22 @@ export function planDinners(input: PlannerInput): PlannerResult {
 
   const missingPrices: MissingPrices[] = []
   const belowMinKcal: string[] = []
+  const avoided: string[] = []
   const candidates: { recipe: Recipe; needs: [id: string, amount: number][] }[] = []
 
   for (const recipe of [...input.recipes].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (recipe.archived) continue
-    if (recipe.kcal < minKcal) {
-      belowMinKcal.push(recipe.id)
-      continue
+    if (fixed) {
+      if (!fixed.includes(recipe.id)) continue
+    } else {
+      if (recipe.archived || recipe.meal !== 'dinner') continue
+      if (recipe.ingredients.some((a) => avoid.has(a.ingredientId))) {
+        avoided.push(recipe.id)
+        continue
+      }
+      if (recipe.kcal < minKcal) {
+        belowMinKcal.push(recipe.id)
+        continue
+      }
     }
     const needs = new Map<string, number>()
     for (const { ingredientId, amount } of recipe.ingredients)
@@ -111,7 +128,7 @@ export function planDinners(input: PlannerInput): PlannerResult {
   const demand = new Map<string, number>()
   if (coffeeMilk) demand.set(coffeeMilk.ingredientId, 0)
   const picked: number[] = []
-  const minDistinct = Math.min(2, dinners)
+  const minDistinct = fixed ? 0 : Math.min(2, dinners)
   let best: { picked: number[]; cost: number; distinct: number; protein: number } | null = null
 
   function consider() {
@@ -140,7 +157,14 @@ export function planDinners(input: PlannerInput): PlannerResult {
       picked.pop()
     }
   }
-  if (dinners > 0) search(0)
+  if (fixed) {
+    const indexes = fixed.map((id) => candidates.findIndex((c) => c.recipe.id === id))
+    if (!indexes.includes(-1)) {
+      picked.push(...indexes)
+      for (const i of indexes) for (const [id, n] of candidates[i]!.needs) demand.set(id, (demand.get(id) ?? 0) + n)
+      consider()
+    }
+  } else if (dinners > 0) search(0)
 
   // ---- Result ----
 
@@ -155,7 +179,7 @@ export function planDinners(input: PlannerInput): PlannerResult {
     }
     const amount = milkShort(0)
     return {
-      status: 'no-plan', plan: null, missingPrices, belowMinKcal,
+      status: 'no-plan', plan: null, missingPrices, belowMinKcal, avoided,
       unpricedCoffeeMilk: coffeeMilk && amount ? { ingredientId: coffeeMilk.ingredientId, amount } : null,
     }
   }
@@ -180,7 +204,7 @@ export function planDinners(input: PlannerInput): PlannerResult {
   })
 
   const plan: Plan = {
-    recipeIds: spread(found.picked.map((i) => candidates[i]!.recipe.id)),
+    recipeIds: fixed ? [...fixed] : spread(found.picked.map((i) => candidates[i]!.recipe.id)),
     ingredients,
     totalCents: found.cost,
   }
@@ -188,6 +212,7 @@ export function planDinners(input: PlannerInput): PlannerResult {
   const report: PlannerReport = {
     missingPrices,
     belowMinKcal,
+    avoided,
     unpricedCoffeeMilk: coffeeMilk && amount ? { ingredientId: coffeeMilk.ingredientId, amount } : null,
   }
   return budgetCents !== null && plan.totalCents > budgetCents

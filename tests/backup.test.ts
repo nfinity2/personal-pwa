@@ -69,7 +69,7 @@ describe('backup', () => {
     const old = file({ schemaVersion: 1, tables: { settings: [{ ...DEFAULT_SETTINGS, kcalTarget: 2800 }] } })
     await restoreBackup(db, parseBackup(old))
     expect((await getSettings(db)).kcalTarget).toBe(2800)
-    expect(await db.recipes.count()).toBe(12)
+    expect(await db.recipes.count()).toBe(26)
   })
 
   const exercise = (id: string, name: string) => ({
@@ -135,7 +135,7 @@ describe('backup', () => {
     v1.close()
     expect((await getSettings(db)).kcalTarget).toBe(2700)
     expect(await db.exercises.count()).toBe(0)
-    expect(await db.recipes.count()).toBe(12)
+    expect(await db.recipes.count()).toBe(26)
   })
 
   it('seeds valid rows without any price', async () => {

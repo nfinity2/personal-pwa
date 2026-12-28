@@ -5,7 +5,7 @@ import { planDinners, type PlannerInput } from '../src/lib/planner/planner'
 
 const ingredient = (id: string, always = false): Ingredient => ({ id, name: id, unit: 'g', always, fresh: false })
 const recipe = (id: string, needs: Record<string, number>, over: Partial<Recipe> = {}): Recipe => ({
-  id, name: id, kcal: 1000, protein: 50, estimated: true, minutes: 20, steps: '', archived: false,
+  id, name: id, meal: 'dinner', kcal: 1000, protein: 50, estimated: true, minutes: 20, steps: '', archived: false,
   ingredients: Object.entries(needs).map(([ingredientId, amount]) => ({ ingredientId, amount })), ...over,
 })
 let n = 0

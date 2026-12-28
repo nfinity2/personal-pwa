@@ -1,10 +1,11 @@
 /** Reads goods from free text: pantry notes and shop receipts. */
 import type { AppDb } from './db/db'
 import type { Ingredient, Package, Store, Unit } from './db/schema'
+import { getSettings } from './db/settings'
 import { localDate } from './dates'
 import { newId } from './id'
 import { parseDecimal } from './numbers'
-import { InputError, parsePrice, setPantryAmount } from './recipes'
+import { addManualItem, InputError, parsePrice, setPantryAmount } from './recipes'
 
 const UNITS: Record<string, [Unit, number]> = {
   g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], l: ['ml', 1000], tk: ['tk', 1],
@@ -102,11 +103,85 @@ export function addPantryText(db: AppDb, text: string, today = localDate()) {
 
 /** Removes the stock. Goods that only ever were a pantry note are forgotten too. */
 export function removeFromPantry(db: AppDb, ingredientId: string): Promise<void> {
-  return db.transaction('rw', db.pantry, db.ingredients, db.packages, db.recipes, async () => {
+  return db.transaction('rw', db.pantry, db.ingredients, db.packages, db.recipes, db.shopping, async () => {
     await db.pantry.delete(ingredientId)
-    const packed = await db.packages.where('ingredientId').equals(ingredientId).count()
-    const used = await db.recipes.filter((r) => r.ingredients.some((a) => a.ingredientId === ingredientId)).count()
-    if (!packed && !used) await db.ingredients.delete(ingredientId)
+    await forgetUnused(db, ingredientId)
+  })
+}
+
+async function forgetUnused(db: AppDb, ingredientId: string): Promise<void> {
+  const uses = [
+    await db.pantry.where('ingredientId').equals(ingredientId).count(),
+    await db.packages.where('ingredientId').equals(ingredientId).count(),
+    await db.recipes.filter((r) => r.ingredients.some((a) => a.ingredientId === ingredientId)).count(),
+    await db.shopping.filter((i) => i.ingredientId === ingredientId).count(),
+  ]
+  if (uses.every((n) => n === 0)) await db.ingredients.delete(ingredientId)
+}
+
+// ---- Own shopping items ----
+
+/** Adds a line to the list. Food is tied to an ingredient, so that buying it stocks the pantry. */
+export function addOwnItem(db: AppDb, text: string, price: string, toPantry: boolean): Promise<void> {
+  return db.transaction('rw', db.shopping, db.ingredients, db.packages, async () => {
+    const parsed = toPantry ? parsePantryLine(text) : null
+    if (!parsed) return addManualItem(db, text, price)
+    const known = findByName(parsed.name, await db.ingredients.toArray())
+    // Spices are always at home, so there is nothing to stock.
+    if (known?.always) return addManualItem(db, text, price)
+
+    let quantity = toQuantity(parsed.amount ?? '1', parsed.unit ?? 'tk')
+    if (known && known.unit !== 'tk' && quantity?.unit === 'tk') {
+      // "Riis" or "Riis 2" means packages.
+      const pack = (await db.packages.where('ingredientId').equals(known.id).sortBy('size'))[0]
+      if (!pack) throw new InputError(`Lisa kogus, näiteks ${known.name} 500 ${known.unit}.`)
+      quantity = { amount: pack.size * quantity.amount, unit: known.unit }
+    }
+    if (!quantity) throw new InputError('Kogus peab olema nullist suurem täisarv.')
+    if (known && known.unit !== quantity.unit) throw new InputError(`Kirjuta kogus ühikus ${known.unit}.`)
+    const ingredient: Ingredient = known ??
+      { id: newId(), name: parsed.name, unit: quantity.unit, always: false, fresh: false }
+    if (!known) await db.ingredients.add(ingredient)
+    await addManualItem(db, ingredient.name, price, { ingredientId: ingredient.id, size: quantity.amount })
+  })
+}
+
+/** Adds what the recipe still needs, in whole packages. Returns the names of the goods added. */
+export function addRecipeToList(db: AppDb, recipeId: string): Promise<string[]> {
+  const tables = [db.shopping, db.recipes, db.ingredients, db.packages, db.pantry, db.settings]
+  return db.transaction('rw', tables, async () => {
+    const { store } = await getSettings(db)
+    const recipe = await db.recipes.get(recipeId)
+    const items = await db.shopping.toArray()
+    let order = items.reduce((max, i) => Math.max(max, i.order + 1), 0)
+    const added: string[] = []
+    for (const { ingredientId, amount } of recipe?.ingredients ?? []) {
+      const ingredient = await db.ingredients.get(ingredientId)
+      if (!ingredient || ingredient.always) continue
+      const listed = items.filter((i) => i.ingredientId === ingredientId)
+        .reduce((sum, i) => sum + (i.size ?? 0) * i.count, 0)
+      const short = amount - ((await db.pantry.get(ingredientId))?.amount ?? 0) - listed
+      if (short <= 0) continue
+      const packs = await db.packages.where('ingredientId').equals(ingredientId)
+        .filter((p) => p.store === store).sortBy('size')
+      const pack = packs.find((p) => p.priceCents !== null) ?? packs[0]
+      const size = pack?.size ?? short
+      await db.shopping.add({
+        id: newId(), name: ingredient.name, ingredientId, size, count: Math.ceil(short / size),
+        priceCents: pack?.priceCents ?? null, priceDate: pack?.priceDate ?? null,
+        checked: false, source: 'manual', order: order++,
+      })
+      added.push(ingredient.name)
+    }
+    return added
+  })
+}
+
+export function removeItem(db: AppDb, id: string): Promise<void> {
+  return db.transaction('rw', db.shopping, db.pantry, db.ingredients, db.packages, db.recipes, async () => {
+    const item = await db.shopping.get(id)
+    await db.shopping.delete(id)
+    if (item?.ingredientId) await forgetUnused(db, item.ingredientId)
   })
 }
 

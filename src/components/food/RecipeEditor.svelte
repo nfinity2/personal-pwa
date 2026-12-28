@@ -3,6 +3,7 @@
   import { db } from '../../lib/db/db'
   import type { Ingredient } from '../../lib/db/schema'
   import { attempt, saveRecipe, toDraft, type RecipeDraft } from '../../lib/recipes'
+  import { MEALS } from '../../lib/meals'
   import TextField from '../TextField.svelte'
   import IngredientSheet from './IngredientSheet.svelte'
 
@@ -68,6 +69,12 @@
 {#if draft}
   <form onsubmit={save} oninput={() => (error = '')} novalidate>
     <TextField label="Nimi" bind:value={draft.name} />
+    <div class="number">
+      <label for="recipe-meal">Toidukord</label>
+      <select id="recipe-meal" class="box meal" bind:value={draft.meal}>
+        {#each MEALS as m (m.value)}<option value={m.value}>{m.label}</option>{/each}
+      </select>
+    </div>
     {#each numbers as field (field.key)}
       <div class="number">
         <label for="recipe-{field.key}">{field.label}</label>
@@ -128,6 +135,7 @@
   h3 { font-size: 17px; margin-top: 12px; }
   .number { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .number input { width: 112px; }
+  .number .meal { width: 160px; }
   li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   li .amount { width: 76px; flex: none; }

@@ -47,7 +47,7 @@ describe('recipes', () => {
       { ...good, name: ' ', ingredients: [rice] },
     ])
       await expect(saveRecipe(db, bad)).rejects.toThrow()
-    expect(await db.recipes.count()).toBe(12)
+    expect(await db.recipes.count()).toBe(26)
     await saveRecipe(db, { ...good, ingredients: [rice] })
     await expectValid()
   })

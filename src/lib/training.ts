@@ -238,6 +238,24 @@ export function saveDay(db: AppDb, name: string, exerciseIds: string[]): Promise
   })
 }
 
+/** Adds a workout from a friend. Exercises the user already has keep their own settings. */
+export function addWorkout(db: AppDb, name: string, list: { name: string; sets: number }[]): Promise<string> {
+  return db.transaction('rw', db.trainingDays, db.exercises, db.setLogs, async () => {
+    const own = knownExercises(await db.exercises.toArray(), [], '')
+    const ids: string[] = []
+    for (const { name, sets } of list) {
+      const same = own.find((k) => sameName(k.exercise.name, name))?.exercise
+      ids.push(same?.id ?? (await useExercise(db, { name, sets, reps: null, weightKg: null })).id)
+    }
+    // An own workout with the same name is not replaced.
+    const taken = (await db.trainingDays.toArray()).map((d) => d.name)
+    let free = name
+    for (let n = 2; taken.some((t) => sameName(t, free)); n++) free = `${name} ${n}`
+    await db.trainingDays.add({ id: newId(), name: free, exerciseIds: [...new Set(ids)] })
+    return free
+  })
+}
+
 export const deleteDay = (db: AppDb, id: string): Promise<void> => db.trainingDays.delete(id)
 
 /** Exercises of the day that still exist and are not hidden. */

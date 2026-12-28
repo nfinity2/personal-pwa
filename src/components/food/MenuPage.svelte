@@ -9,6 +9,7 @@
   import { attempt, planReport, storeName, today } from '../../lib/recipes'
   import Sheet from '../Sheet.svelte'
   import Advisor from './Advisor.svelte'
+  import SwapDinner from './SwapDinner.svelte'
   import RecipeView from './RecipeView.svelte'
 
   const query = $derived.by(() => {
@@ -59,6 +60,16 @@
   let confirming = $state(false)
   let openDate = $state<string | null>(null)
 
+  let swapping = $state(false)
+  function close() {
+    openDate = null
+    swapping = false
+  }
+  /** Avoided ingredients in a dinner planned before they were marked. */
+  const avoidedIn = (id: string) =>
+    (recipes.get(id)?.ingredients ?? []).filter((a) => data?.settings.avoidIngredients.includes(a.ingredientId))
+      .map((a) => name(a.ingredientId)).join(', ')
+
   const open = $derived(plan?.dinners.find((d) => d.date === openDate))
   const openRecipe = $derived(open && recipes.get(open.recipeId))
   const fromPantry = $derived(result?.plan?.ingredients.filter((i) => i.fromPantry > 0) ?? [])
@@ -94,6 +105,9 @@
               <span class="muted small">
                 {recipe.kcal}&nbsp;kcal · {recipe.protein}&nbsp;g valku{recipe.estimated ? ' (hinnanguline)' : ''} · {recipe.minutes}&nbsp;min
               </span>
+            {/if}
+            {#if !done && avoidedIn(dinner.recipeId)}
+              <span class="error small">Sisaldab: {avoidedIn(dinner.recipeId)}</span>
             {/if}
           </button>
           <button type="button" class="check" aria-pressed={done}
@@ -149,7 +163,7 @@
     <div class="confirm" role="alertdialog" aria-labelledby="replan-title" aria-describedby="replan-text">
       <h2 id="replan-title">Koostada uus menüü?</h2>
       <p id="replan-text">
-        Praegune menüü ja selle ostunimekiri asendatakse. Linnukesega kaubad lähevad kappi,
+        Praegune menüü ja selle ostunimekiri asendatakse. Linnukesega kaubad lähevad kappi ja kulutustesse,
         käsitsi lisatud kaubad jäävad alles.
       </p>
       <button type="button" class="btn primary" onclick={build}>Koosta uus menüü</button>
@@ -163,7 +177,7 @@
   {/if}
   <p class="error small" role="status">{error}</p>
 
-  {#if missingIds.length || report.belowMinKcal.length || (milkUnpriced && !plan)}
+  {#if missingIds.length || report.avoided.length || report.belowMinKcal.length || (milkUnpriced && !plan)}
     <section>
       {#if missingIds.length}
         <h2>Puuduvad hinnad ({storeName(data.settings.store)})</h2>
@@ -181,9 +195,15 @@
           </ul>
         </details>
       {/if}
+      {#if report.avoided.length}
+        <p class="small">
+          Sinu profiili järgi jäävad menüüst välja:
+          {report.avoided.map((id) => recipes.get(id)?.name).join(', ')}.
+        </p>
+      {/if}
       {#if report.belowMinKcal.length}
         <p class="small">
-          Alla {data.settings.minDinnerKcal} kcal, menüüsse ei võeta:
+          Alla {data.settings.minDinnerKcal} kcal ei võeta menüüsse (piir on Seadetes):
           {report.belowMinKcal.map((id) => recipes.get(id)?.name).join(', ')}.
         </p>
       {/if}
@@ -197,7 +217,11 @@
 {#if data}<Advisor />{/if}
 
 {#if open && openRecipe}
-  <Sheet title={openRecipe.name} onclose={() => (openDate = null)}>
+  <Sheet title={openRecipe.name} onclose={close}>
+    {#if swapping && plan}
+      <SwapDinner weekStart={plan.weekStart} date={open.date} {recipes} onswapped={close} />
+      <button type="button" class="btn" onclick={() => (swapping = false)}>Tagasi</button>
+    {:else}
     <RecipeView recipe={openRecipe} ingredients={data?.ingredients ?? []} />
     <button type="button" class={['btn', 'cook', { primary: open.used === null }]}
       onclick={() => toggle(open.date, open.used === null)}>
@@ -206,7 +230,11 @@
     <p class="muted small">
       {open.used === null ? 'Ained võetakse kapist maha.' : 'Tehtud. Tagasivõtmine paneb ained kappi tagasi.'}
     </p>
+    {#if open.used === null}
+      <button type="button" class="btn" onclick={() => (swapping = true)}>Vaheta õhtusöök</button>
+    {/if}
     <p class="error small" role="status">{error}</p>
+    {/if}
   </Sheet>
 {/if}
 
