@@ -1,0 +1,39 @@
+# Päevik
+
+Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
+
+## Hard rules
+- No attribution in commits, PRs or files: no Co-Authored-By, no "Generated
+  with", no session links. Commit as the repo owner.
+- Ask before pushing, deploying, or changing repository settings.
+- No backend, accounts, analytics, AI features or scraping. No network requests
+  at runtime beyond the app's own files.
+- Never invent grocery prices. Seeded prices stay empty.
+- No personal data or secrets in the repo.
+- UI text in Estonian. Code, comments and docs in English.
+- After each phase: `npm run verify`, phone test steps, commit, wait for OK.
+
+## Commands
+- `npm run dev` dev server; `npm run verify` type check + tests + build
+- `npm run icons` regenerate PNG icons from `scripts/icon.svg` (needs Playwright)
+
+## Architecture
+- Vite, Svelte 5 (runes), TypeScript, Dexie, vite-plugin-pwa, Vitest.
+- `src/lib/` holds logic without UI; `src/screens/` one file per screen;
+  `src/components/` shared UI. Domain logic is pure and unit tested.
+- Hash routing (`#/trenn`), base path `/personal-pwa/`.
+
+## Data
+- `src/lib/db/schema.ts` lists every table with the version that introduced it.
+  A new table or index needs a new `db.version(n)`; never edit a shipped one.
+- Every table must be in `TABLES`, with a row validator, or it is not backed up.
+- If a shipped row shape changes, add both a Dexie upgrade and an entry in
+  `BACKUP_MIGRATIONS`, so old backups still import.
+- Money is integer cents. Amounts are integer g, ml or pcs. Dates are local
+  `YYYY-MM-DD`; timestamps are ISO strings.
+
+## UI
+- Dark only. Tokens in `src/app.css`; one accent (reflector yellow).
+- No gradients, glows or emoji. Touch targets at least 48 px, inputs at least
+  16 px (iOS zooms otherwise). Main actions within thumb reach.
+- Accept both comma and dot as the decimal separator (`parseDecimal`).

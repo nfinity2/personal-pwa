@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-256 -256 512 512">
+  <rect x="-256" y="-256" width="512" height="512" fill="#121518"/>
+  <g fill="#f0c239" stroke="#121518" stroke-width="9" stroke-linejoin="miter">
+    <g id="q">
+      <path d="M0 0V-84L84 -168V-84Z"/>
+      <path d="M0 0V-84L-84 -168V-84Z"/>
+    </g>
+    <use xlink:href="#q" transform="rotate(90)"/>
+    <use xlink:href="#q" transform="rotate(180)"/>
+    <use xlink:href="#q" transform="rotate(270)"/>
+  </g>
+</svg>
