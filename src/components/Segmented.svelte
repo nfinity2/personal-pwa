@@ -2,7 +2,8 @@
   interface Props {
     label: string
     options: { value: T; label: string }[]
-    value: T
+    /** Null while nothing is chosen. */
+    value: T | null
     onselect: (value: T) => void
   }
   let { label, options, value, onselect }: Props = $props()

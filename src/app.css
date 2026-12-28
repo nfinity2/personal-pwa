@@ -16,6 +16,9 @@
   -webkit-text-size-adjust: 100%;
 }
 
+/* On a background photo small text needs more contrast. */
+:root.photo { --muted: #c6cccf; }
+
 * { box-sizing: border-box; margin: 0; }
 
 html { background: var(--bg); }

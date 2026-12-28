@@ -72,7 +72,7 @@
   }
   .control { display: flex; align-items: center; gap: 8px; }
   input {
-    width: 112px;
+    width: 126px;
     height: 48px;
     padding: 0 12px;
     text-align: right;

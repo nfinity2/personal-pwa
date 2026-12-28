@@ -3,6 +3,8 @@
   import Icon from '../components/Icon.svelte'
   import NumberField from '../components/NumberField.svelte'
   import Segmented from '../components/Segmented.svelte'
+  import Look from '../components/settings/Look.svelte'
+  import Profile from '../components/settings/Profile.svelte'
   import { formatDateTime, localDate } from '../lib/dates'
   import {
     BackupError, countRows, createBackup, parseBackup, restoreBackup,
@@ -122,6 +124,9 @@
 </header>
 
 {#if s}
+  <section><Profile settings={s} {save} /></section>
+  <section><Look settings={s} {save} /></section>
+
   <section>
     <h2>Toit</h2>
     <NumberField label="Päeva eesmärk" unit="kcal" value={s.kcalTarget} min={1000} max={9999}

@@ -1,12 +1,14 @@
 import type { AppDb } from './db/db'
-import type { Amount, Ingredient, PantryItem, Recipe, Settings, ShoppingItem, WeekPlan } from './db/schema'
+import type { Amount, Goal, Ingredient, PantryItem, Recipe, Settings, ShoppingItem, WeekPlan } from './db/schema'
 import { getSettings } from './db/settings'
 import { formatWeekday } from './dates'
+import { weightTrend } from './profile'
 import { loadPlan, needsFreshnessCheck } from './food'
-import { formatCents } from './numbers'
+import { formatCents, formatDecimal } from './numbers'
 
 export interface AdvisorData {
   settings: Settings
+  weightKg: number | null
   plan: WeekPlan | null
   recipes: Recipe[]
   ingredients: Ingredient[]
@@ -14,6 +16,8 @@ export interface AdvisorData {
   shopping: ShoppingItem[]
   prices: (Amount & { cents: number; date: string })[]
 }
+
+const GOALS: Record<Goal, string> = { gain: 'kaalus juurde võtta', keep: 'kaalu hoida', lose: 'kaalust alla võtta' }
 
 /**
  * The weekly question for whichever AI app the user prefers. The app itself
@@ -27,8 +31,18 @@ export function buildQuestion(data: AdvisorData, today: string): string {
   const list = (title: string, rows: string[], empty: string) =>
     [`${title}:`, ...(rows.length ? rows.map((r) => `- ${r}`) : [`- ${empty}`])].join('\n')
 
+  const profile = [
+    s.birthYear !== null && `Sünniaasta: ${s.birthYear}`,
+    s.heightCm !== null && `Pikkus: ${s.heightCm} cm`,
+    data.weightKg !== null && `Kaal: ${formatDecimal(data.weightKg, 1)} kg`,
+    s.goal && `Eesmärk: ${GOALS[s.goal]}`,
+    s.avoid && `Allergiad ja mida ma ei söö: ${s.avoid}`,
+  ].filter((line) => typeof line === 'string' && line !== '')
+
   return [
     'Aita mul nädala toidud ja ostud läbi mõelda. Vasta eesti keeles, lühidalt ja konkreetselt.',
+    // The name stays out: the answer does not need it.
+    ...(profile.length ? [`Minust:\n${profile.join('\n')}`] : []),
     [
       `Päeva eesmärk: ${s.kcalTarget} kcal`,
       `Õhtusöök: vähemalt ${s.minDinnerKcal} kcal, ${s.dinners} korda nädalas, ühele inimesele`,
@@ -77,6 +91,7 @@ export async function loadQuestion(db: AppDb, today: string): Promise<string> {
   const priced = await db.packages.filter((p) => p.store === settings.store && p.priceCents !== null).toArray()
   return buildQuestion({
     settings,
+    weightKg: weightTrend(await db.weights.toArray(), today).last?.kg ?? null,
     plan: await loadPlan(db, today),
     recipes: await db.recipes.toArray(),
     ingredients: await db.ingredients.toArray(),

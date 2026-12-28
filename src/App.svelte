@@ -1,5 +1,6 @@
 <script lang="ts">
   import RestTimer from './components/RestTimer.svelte'
+  import Theme from './components/Theme.svelte'
   import TabBar from './components/TabBar.svelte'
   import { db } from './lib/db/db'
   import { applyUpdate } from './lib/pwa'
@@ -15,6 +16,8 @@
   void requestPersistence()
   const opened = db.open()
 </script>
+
+<Theme />
 
 <main>
   {#await opened then}

@@ -54,7 +54,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   files by hand was built and dropped: too much work for the user.
 
 ## UI
-- Dark only. Tokens in `src/app.css`; one accent (reflector yellow).
+- Dark only. Tokens in `src/app.css`; one accent, reflector yellow by default.
+  The user may pick the accent, a dark background and a photo; `theme.ts` corrects
+  colours that would make text unreadable. Never hard-code a colour.
 - No gradients, glows or emoji. Touch targets at least 48 px, inputs at least
   16 px (iOS zooms otherwise). Main actions within thumb reach.
 - Accept both comma and dot as the decimal separator (`parseDecimal`).

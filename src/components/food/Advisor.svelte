@@ -39,7 +39,7 @@
   <section>
     <h2>Nädala nõuandja</h2>
     <p class="muted small">
-      Päevik paneb kokku küsimuse sinu menüü, kapi, hindade ja eelarve põhjal. Saada see AI-rakendusse, mida kasutad.
+      Päevik paneb kokku küsimuse sinu menüü, kapi, hindade, eelarve ja profiili põhjal. Saada see AI-rakendusse, mida kasutad.
     </p>
     <div class="actions">
       {#if canShare}

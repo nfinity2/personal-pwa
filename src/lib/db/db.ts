@@ -3,7 +3,7 @@ import {
   SCHEMA_VERSION,
   type BadmintonLog, type DayLog, type Exercise, type Ingredient, type Package,
   type PantryItem, type Recipe, type SetLog, type Settings, type ShoppingItem,
-  type Todo, type TrainingDay, type WeekPlan,
+  type StoredImage, type Todo, type TrainingDay, type WeekPlan, type WeightLog,
 } from './schema'
 import { defaultDays } from './programs'
 import { seedRows } from './seed'
@@ -22,6 +22,8 @@ export class AppDb extends Dexie {
   plans!: EntityTable<WeekPlan, 'weekStart'>
   shopping!: EntityTable<ShoppingItem, 'id'>
   trainingDays!: EntityTable<TrainingDay, 'id'>
+  weights!: EntityTable<WeightLog, 'date'>
+  images!: EntityTable<StoredImage, 'id'>
 
   constructor(name = 'paevik') {
     super(name)
@@ -43,7 +45,7 @@ export class AppDb extends Dexie {
       })
       .upgrade((tx) => add(tx, seedRows()))
     this.version(3)
-      .stores({ trainingDays: 'id' })
+      .stores({ trainingDays: 'id', weights: 'date', images: 'id' })
       .upgrade((tx) => add(tx, { trainingDays: defaultDays() }))
     // A new database skips upgrades and only fires populate.
     this.on('populate', (tx) => add(tx, { ...seedRows(), trainingDays: defaultDays() }))

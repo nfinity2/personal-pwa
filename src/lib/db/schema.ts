@@ -1,6 +1,8 @@
+import { DEFAULT_ACCENT, DEFAULT_BACKGROUND, isHexColor } from '../theme'
 import { parseHttpsUrl } from '../url'
 
 export type Store = 'rimi' | 'coop'
+export type Goal = 'gain' | 'keep' | 'lose'
 
 export interface Settings {
   id: 'app'
@@ -15,6 +17,17 @@ export interface Settings {
   coffeeMilkMl: number
   /** Public timetable page of the user's group; opened, never fetched. */
   timetableUrl: string | null
+  name: string
+  birthYear: number | null
+  heightCm: number | null
+  goal: Goal | null
+  /** Allergies and disliked food, as free text. */
+  avoid: string
+  /** Colours as #rrggbb, as picked; theme.ts keeps the text readable. */
+  accent: string
+  background: string
+  /** How strongly the background colour covers the photo, in percent. */
+  photoDim: number
   /** ISO timestamp of the last successful export. */
   lastBackupAt: string | null
 }
@@ -29,6 +42,14 @@ export const DEFAULT_SETTINGS: Settings = {
   coffeeMilk: true,
   coffeeMilkMl: 1000,
   timetableUrl: null,
+  name: '',
+  birthYear: null,
+  heightCm: null,
+  goal: null,
+  avoid: '',
+  accent: DEFAULT_ACCENT,
+  background: DEFAULT_BACKGROUND,
+  photoDim: 65,
   lastBackupAt: null,
 }
 
@@ -91,6 +112,19 @@ export interface Todo {
 export interface DayLog {
   date: string
   kcal: number
+}
+
+// ---- Profile ----
+
+export interface WeightLog {
+  date: string
+  kg: number
+}
+
+export interface StoredImage {
+  id: 'background'
+  /** JPEG data URL, so that it fits in the JSON backup. */
+  data: string
 }
 
 // ---- Food ----
@@ -197,6 +231,13 @@ function isSettings(row: Row): boolean {
     typeof s.coffeeMilk === 'boolean' &&
     isPositiveInt(s.coffeeMilkMl) &&
     (s.timetableUrl === null || parseHttpsUrl(s.timetableUrl) !== null) &&
+    typeof s.name === 'string' &&
+    (s.birthYear === null || isPositiveInt(s.birthYear)) &&
+    (s.heightCm === null || isPositiveInt(s.heightCm)) &&
+    [null, 'gain', 'keep', 'lose'].includes(s.goal as string | null) &&
+    typeof s.avoid === 'string' &&
+    isHexColor(s.accent) && isHexColor(s.background) &&
+    isPositiveInt(s.photoDim) && (s.photoDim as number) <= 100 &&
     isIsoOrNull(s.lastBackupAt)
   )
 }
@@ -281,6 +322,11 @@ export const TABLES: Record<string, TableInfo> = {
     }),
   },
   trainingDays: { since: 3, isValid: shape({ id, name: str, order: num, archived: bool }) },
+  weights: { since: 3, isValid: shape({ date, kg: num }) },
+  images: {
+    since: 3,
+    isValid: shape({ id: oneOf('background'), data: (v) => typeof v === 'string' && v.startsWith('data:image/jpeg;base64,') }),
+  },
 }
 
 export const SCHEMA_VERSION = 3
