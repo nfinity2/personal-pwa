@@ -5,14 +5,15 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 ## Hard rules
 - No attribution in commits, PRs or files: no Co-Authored-By, no "Generated
   with", no session links. Commit as the repo owner.
-- Ask before pushing, deploying, or changing repository settings.
+- Push finished work to `main` without asking, once `npm run verify` passes; this
+  also deploys it. Ask before changing repository settings or rewriting history.
 - No backend, accounts, analytics or scraping. No network requests at runtime
   beyond the app's own files. The weekly advisor only builds a question that the
   user shares with an AI app of their choice; never add API keys.
 - Never invent grocery prices. Seeded prices stay empty.
 - No personal data or secrets in the repo.
 - UI text in Estonian. Code, comments and docs in English.
-- After each phase: `npm run verify`, phone test steps, commit, wait for OK.
+- After each phase: `npm run verify`, commit, push, then give phone test steps.
 
 ## Commands
 - `npm run dev` dev server; `npm run verify` type check + tests + build
