@@ -1,24 +1,27 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte'
-  import { formatLongDate } from '../lib/dates'
+  import TodayBoard from '../components/TodayBoard.svelte'
+  import { formatLongDate, localDate, parseDate } from '../lib/dates'
 
   // An installed app can stay open overnight, so refresh the date on resume.
-  let now = $state(new Date())
+  let today = $state(localDate())
 </script>
 
-<svelte:document onvisibilitychange={() => (now = new Date())} />
+<svelte:document onvisibilitychange={() => (today = localDate())} />
 
 <header>
   <div>
     <h1>Täna</h1>
-    <p class="muted">{formatLongDate(now)}</p>
+    <p class="muted">{formatLongDate(parseDate(today))}</p>
   </div>
   <a href="#/seaded" aria-label="Seaded"><Icon name="seaded" /></a>
 </header>
-<p class="muted">Kooliasjad, õhtusöök ja trenn jõuavad siia 5. etapis.</p>
+{#key today}
+  <TodayBoard {today} />
+{/key}
 
 <style>
-  header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
   a {
     display: grid;
     place-items: center;

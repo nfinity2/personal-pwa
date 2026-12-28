@@ -1,0 +1,260 @@
+<script lang="ts">
+  import { formatShortDate } from '../../lib/dates'
+  import { db } from '../../lib/db/db'
+  import type { Exercise, SetLog } from '../../lib/db/schema'
+  import { formatDecimal } from '../../lib/numbers'
+  import { startRest, unlockAudio } from '../../lib/restTimer'
+  import {
+    deleteSet, lastSession, parseReps, parseWeight, prefill, saveSet, stepReps, stepWeight,
+    suggestedWeight,
+  } from '../../lib/training'
+  import Stepper from './Stepper.svelte'
+
+  interface Props {
+    exercise: Exercise
+    /** All logged sets of this exercise. */
+    logs: SetLog[]
+    today: string
+    onlogged: () => void
+  }
+  let { exercise, logs, today, onlogged }: Props = $props()
+
+  const last = $derived(lastSession(logs, exercise.id, today))
+  const todaySets = $derived(logs.filter((l) => l.date === today))
+  const used = $derived(Math.max(exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
+  let wanted = $state(0)
+  const count = $derived(Math.max(used, wanted))
+  const rows = $derived(
+    Array.from({ length: count }, (_, i) => ({ i, saved: todaySets.find((s) => s.setIndex === i) })),
+  )
+
+  // Typed text per set; a set without an entry shows its prefill.
+  let weights = $state<Record<number, string>>({})
+  let reps = $state<Record<number, string>>({})
+  let editing = $state<number | null>(null)
+  let invalid = $state<{ i: number; weight: boolean; reps: boolean } | null>(null)
+  let failed = $state('')
+  // Saving shrinks the row, so a double tap would otherwise also save the next set.
+  let lockedUntil = 0
+
+  const weightText = (i: number, saved?: SetLog) => {
+    const value = saved ? saved.weightKg : prefill(last, todaySets, i, exercise.repMin).weightKg
+    return weights[i] ?? (value === null ? '' : formatDecimal(value))
+  }
+  const repsText = (i: number, saved?: SetLog) =>
+    reps[i] ?? String(saved ? saved.reps : prefill(last, todaySets, i, exercise.repMin).reps)
+
+  const suggestion = $derived(suggestedWeight(exercise, last))
+  const open = $derived(rows.filter((r) => !r.saved))
+  const offer = $derived(
+    suggestion !== null &&
+      open.some((r) => parseWeight(weightText(r.i)) !== suggestion) &&
+      !todaySets.some((s) => s.weightKg >= suggestion),
+  )
+
+  function applySuggestion() {
+    if (suggestion === null) return
+    for (const { i } of open) weights[i] = formatDecimal(suggestion)
+    invalid = null
+  }
+
+  function clearDraft(i: number) {
+    delete weights[i]
+    delete reps[i]
+    if (invalid?.i === i) invalid = null
+  }
+
+  function typed(drafts: Record<number, string>, i: number, text: string) {
+    drafts[i] = text
+    invalid = null
+  }
+
+  async function save(i: number, saved?: SetLog) {
+    if (!saved && Date.now() < lockedUntil) return
+    const weightKg = parseWeight(weightText(i, saved))
+    const repCount = parseReps(repsText(i, saved))
+    failed = ''
+    if (weightKg === null || repCount === null) {
+      invalid = { i, weight: weightKg === null, reps: repCount === null }
+      return
+    }
+    lockedUntil = Date.now() + 600
+    // Must happen inside the tap, before anything is awaited.
+    if (!saved) unlockAudio()
+    try {
+      await saveSet(db, { exerciseId: exercise.id, date: today, setIndex: i, weightKg, reps: repCount })
+    } catch (err) {
+      console.error(err)
+      lockedUntil = 0
+      failed = 'Seeriat ei õnnestunud salvestada. Proovi uuesti.'
+      return
+    }
+    clearDraft(i)
+    if (saved) editing = null
+    else startRest(exercise.restSec)
+    onlogged()
+  }
+
+  function edit(i: number) {
+    clearDraft(i)
+    editing = i
+    failed = ''
+  }
+
+  function cancel(i: number) {
+    clearDraft(i)
+    editing = null
+  }
+
+  async function undo(set: SetLog) {
+    failed = ''
+    try {
+      await deleteSet(db, set.id)
+    } catch (err) {
+      console.error(err)
+      failed = 'Seeriat ei õnnestunud tühistada. Proovi uuesti.'
+      return
+    }
+    // Keep the values at hand, so that a corrected set is one tap again.
+    weights[set.setIndex] = formatDecimal(set.weightKg)
+    reps[set.setIndex] = String(set.reps)
+  }
+</script>
+
+<section aria-label={exercise.name}>
+  <div class="head">
+    <h2>{exercise.name}</h2>
+    <span class="target">{exercise.sets} × {exercise.repMin}–{exercise.repMax}</span>
+  </div>
+  <p class="muted small">
+    {#if last}
+      Eelmine kord {formatShortDate(last.date)}:
+      {last.sets.map((s) => `${formatDecimal(s.weightKg)}\u00a0kg\u00a0×\u00a0${s.reps}`).join(', ')}
+    {:else}
+      Varasemaid seeriaid pole.
+    {/if}
+  </p>
+
+  {#if offer && suggestion !== null}
+    <button type="button" class="suggest" onclick={applySuggestion}>
+      Proovi {formatDecimal(suggestion)} kg
+    </button>
+  {/if}
+
+  <ol>
+    {#each rows as { i, saved } (i)}
+      <li>
+        {#if saved && editing !== i}
+          <div class="saved">
+            <span class="number" aria-hidden="true">{i + 1}.</span>
+            <span class="value">
+              <span class="sr">Seeria {i + 1} salvestatud:</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m4 12.5 5 5L20 6.5" />
+              </svg>
+              {formatDecimal(saved.weightKg)}&nbsp;kg × {saved.reps}
+            </span>
+            <button type="button" aria-label="Muuda seeriat {i + 1}" onclick={() => edit(i)}>Muuda</button>
+            <button type="button" aria-label="Tühista seeria {i + 1}" onclick={() => undo(saved)}>Tühista</button>
+          </div>
+        {:else}
+          <div class="entry">
+            <div class="inputs">
+              <Stepper label="Seeria {i + 1} kaal" unit="kg" decimal value={weightText(i, saved)}
+                invalid={invalid?.i === i && invalid.weight}
+                oninput={(text) => typed(weights, i, text)}
+                onstep={(d) => typed(weights, i,
+                  formatDecimal(stepWeight(parseWeight(weightText(i, saved)), d * exercise.incrementKg)))} />
+              <Stepper label="Seeria {i + 1} kordused" unit="krd" value={repsText(i, saved)}
+                invalid={invalid?.i === i && invalid.reps}
+                oninput={(text) => typed(reps, i, text)}
+                onstep={(d) => typed(reps, i, String(stepReps(parseReps(repsText(i, saved)), d)))} />
+            </div>
+            <button type="button" class="save" aria-label="Salvesta seeria {i + 1}" onclick={() => save(i, saved)}>
+              <span class="big">{i + 1}.</span>
+              Salvesta
+            </button>
+          </div>
+          {#if invalid?.i === i}
+            <p class="error small" role="alert">
+              {invalid.weight ? 'Sisesta kaal (0–1000, kuni 2 komakohta).' : 'Sisesta korduste arv.'}
+            </p>
+          {/if}
+          {#if saved}
+            <button type="button" class="plain" onclick={() => cancel(i)}>Loobu muutmisest</button>
+          {/if}
+        {/if}
+      </li>
+    {/each}
+  </ol>
+
+  {#if failed}<p class="error small" role="alert">{failed}</p>{/if}
+
+  <div class="extra">
+    <button type="button" class="plain" onclick={() => (wanted = count + 1)}>Lisa seeria</button>
+    {#if count > used}
+      <button type="button" class="plain" onclick={() => { clearDraft(count - 1); wanted = count - 1 }}>
+        Eemalda lisaseeria
+      </button>
+    {/if}
+  </div>
+</section>
+
+<style>
+  section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h2 { min-width: 0; overflow-wrap: anywhere; }
+  .target { white-space: nowrap; color: var(--muted); font-weight: 600; }
+  p { margin-top: 4px; }
+  .suggest {
+    min-height: 48px;
+    margin-top: 10px;
+    padding: 0 18px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    color: var(--accent);
+    font-weight: 650;
+  }
+  ol { list-style: none; padding: 0; margin-top: 12px; }
+  li + li { margin-top: 12px; }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 8px; }
+  .inputs { display: grid; gap: 6px; }
+  .save {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .save:active { opacity: 0.75; }
+  .big { font-size: 24px; line-height: 1.2; }
+  .saved {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 52px;
+    padding: 0 0 0 10px;
+    background: var(--surface);
+    border-radius: 10px;
+  }
+  .number { min-width: 22px; color: var(--muted); }
+  .value { flex: 1; display: flex; align-items: center; gap: 6px; font-weight: 650; white-space: nowrap; }
+  svg { color: var(--accent); flex: none; }
+  .saved button { min-width: 48px; min-height: 48px; padding: 0 8px; color: var(--muted); font-size: 15px; }
+  .plain { min-height: 48px; color: var(--accent); font-weight: 600; }
+  .extra { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; margin-top: 4px; }
+  @media (max-width: 359px) {
+    .entry { grid-template-columns: minmax(0, 1fr) 68px; gap: 6px; }
+    .save { font-size: 14px; }
+    .number { min-width: 18px; }
+    .value { gap: 4px; font-size: 16px; }
+    .saved { padding-left: 8px; }
+    .saved button { padding: 0 4px; font-size: 14px; }
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>

@@ -3,6 +3,7 @@
   import TabBar from './components/TabBar.svelte'
   import { db } from './lib/db/db'
   import { applyUpdate } from './lib/pwa'
+  import { restEnd } from './lib/restTimer'
   import { route } from './lib/router'
   import { requestPersistence } from './lib/storage'
   import Food from './screens/Food.svelte'
@@ -34,7 +35,8 @@
   {/await}
 </main>
 
-{#if $applyUpdate}
+<!-- Not during a rest: the timer bar uses the same place. -->
+{#if $applyUpdate && $restEnd === null}
   <div class="update" role="status">
     <span>Uus versioon on valmis.</span>
     <button onclick={$applyUpdate}>Uuenda</button>
