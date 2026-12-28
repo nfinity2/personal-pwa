@@ -59,3 +59,24 @@ export function writeStarted(value: StartedToday): void {
     console.warn(err)
   }
 }
+
+/** Opens the exercises of a named workout in its order; those already open stay as they are. */
+export function withOpened(value: StartedToday, today: string, ids: readonly string[], now = Date.now()): StartedToday {
+  const added = ids.map((id, i) => [id, { at: new Date(now + i).toISOString() }] as const)
+  return { date: today, items: { ...Object.fromEntries(added), ...(value.date === today ? value.items : {}) } }
+}
+
+let focusId: string | null = null
+
+/** Opens a workout from another screen; the training screen then scrolls to it. */
+export function openWorkout(today: string, ids: readonly string[]): void {
+  writeStarted(withOpened(readStarted(), today, ids))
+  focusId = ids[0] ?? null
+  location.hash = '#/trenn'
+}
+
+export function takeFocus(): string | null {
+  const id = focusId
+  focusId = null
+  return id
+}

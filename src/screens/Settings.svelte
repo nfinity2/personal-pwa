@@ -5,16 +5,16 @@
   import Segmented from '../components/Segmented.svelte'
   import Look from '../components/settings/Look.svelte'
   import Profile from '../components/settings/Profile.svelte'
-  import { formatDateTime, localDate } from '../lib/dates'
+  import { exportBackup } from '../lib/backupFile'
+  import { formatDateTime } from '../lib/dates'
   import {
-    BackupError, countRows, createBackup, parseBackup, restoreBackup,
+    BackupError, countRows, parseBackup, restoreBackup,
     type Backup, type BackupErrorCode,
   } from '../lib/db/backup'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import type { Settings, Store } from '../lib/db/schema'
   import { getSettings, updateSettings } from '../lib/db/settings'
-  import { saveTextFile } from '../lib/files'
   import { parseHttpsUrl } from '../lib/url'
   import { requestPersistence, type PersistState } from '../lib/storage'
 
@@ -64,12 +64,7 @@
     busy = true
     message = null
     try {
-      const now = new Date()
-      const json = JSON.stringify(await createBackup(db, now), null, 2)
-      if (await saveTextFile(`paevik-${localDate(now)}.json`, json)) {
-        await updateSettings(db, { lastBackupAt: now.toISOString() })
-        message = { text: 'Varukoopia on tehtud.' }
-      }
+      if (await exportBackup(db)) message = { text: 'Varukoopia on tehtud.' }
     } catch (err) {
       console.error(err)
       message = { text: 'Varukoopia tegemine ebaõnnestus.', error: true }

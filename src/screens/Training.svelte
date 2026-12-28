@@ -9,7 +9,7 @@
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import type { SetLog, TrainingDay } from '../lib/db/schema'
-  import { readStarted, writeStarted, type Started } from '../lib/started'
+  import { readStarted, takeFocus, withOpened, writeStarted, type Started } from '../lib/started'
   import { exercisesOf, knownExercises, type Entry } from '../lib/training'
 
   let today = $state(localDate())
@@ -72,9 +72,7 @@
   /** Opens every exercise of the day, in its own order. */
   async function startDay(day: TrainingDay) {
     const list = exercisesOf(day, $data!.exercises)
-    const now = Date.now()
-    const added = list.map((e, i) => [e.id, { at: new Date(now + i).toISOString() }] as const)
-    setOpen({ ...Object.fromEntries(added), ...open })
+    setOpen(withOpened(started, today, list.map((e) => e.id)).items)
     saved = `Trenn „${day.name}“ on avatud.`
     await show(list[0]!.id)
   }
@@ -88,6 +86,9 @@
       await new Promise((r) => setTimeout(r, 25))
     }
   }
+
+  const focus = takeFocus()
+  if (focus) void show(focus)
 
   function drop(id: string) {
     const { [id]: _, ...items } = open
@@ -108,6 +109,7 @@
 </header>
 
 {#if $data}
+  {#if $data.logs.length}<a class="progress" href="#/trenn/areng">Vaata arengut</a>{/if}
   {#if days.length}
     <h2>Minu trennid</h2>
     <div class="days">
@@ -140,6 +142,7 @@
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
   header button { min-height: 48px; color: var(--accent); font-weight: 600; }
   h2 { margin: 18px 0 8px; }
+  .progress { display: inline-flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; text-decoration: none; }
   .days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .days .btn { padding: 8px; overflow-wrap: anywhere; }
   .block { scroll-margin-top: env(safe-area-inset-top); }

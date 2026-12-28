@@ -5,9 +5,10 @@
   import { db } from './lib/db/db'
   import { applyUpdate } from './lib/pwa'
   import { restEnd } from './lib/restTimer'
-  import { route } from './lib/router'
+  import { route, subpath } from './lib/router'
   import { requestPersistence } from './lib/storage'
   import Food from './screens/Food.svelte'
+  import Progress from './screens/Progress.svelte'
   import Settings from './screens/Settings.svelte'
   import Shopping from './screens/Shopping.svelte'
   import Today from './screens/Today.svelte'
@@ -25,6 +26,8 @@
       <Today />
     {:else if $route === 'seaded'}
       <Settings />
+    {:else if $route === 'trenn' && $subpath[0] === 'areng'}
+      <Progress />
     {:else if $route === 'trenn'}
       <Training />
     {:else if $route === 'toit'}

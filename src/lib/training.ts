@@ -2,6 +2,7 @@ import type { AppDb } from './db/db'
 import type { BadmintonLog, Exercise, SetLog, TrainingDay } from './db/schema'
 import { newId } from './id'
 import { parseDecimal } from './numbers'
+import { nextWorkout } from './progress'
 import { InputError } from './recipes'
 
 // ---- Sets ----
@@ -242,6 +243,16 @@ export const deleteDay = (db: AppDb, id: string): Promise<void> => db.trainingDa
 /** Exercises of the day that still exist and are not hidden. */
 export const exercisesOf = (day: TrainingDay, exercises: readonly Exercise[]): Exercise[] =>
   day.exerciseIds.flatMap((id) => exercises.find((e) => e.id === id && !e.archived) ?? [])
+
+/** The workout to offer next, with its exercises. */
+export async function loadNextWorkout(db: AppDb, today: string): Promise<{ name: string; exercises: Exercise[] } | null> {
+  const exercises = await db.exercises.toArray()
+  const days = (await db.trainingDays.toArray())
+    .map((d) => ({ ...d, exerciseIds: exercisesOf(d, exercises).map((e) => e.id) }))
+  if (!days.length) return null
+  const day = nextWorkout(days, await db.setLogs.toArray(), today)
+  return day && { name: day.name, exercises: exercisesOf(day, exercises) }
+}
 
 /** Names of the exercises on the latest training date up to today. */
 export async function loadLastWorkout(db: AppDb, today: string): Promise<{ date: string; names: string[] } | null> {

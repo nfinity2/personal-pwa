@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { formatShortDate } from '../lib/dates'
+  import { exportBackup } from '../lib/backupFile'
+  import { formatShortDate, localDate } from '../lib/dates'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import { getSettings } from '../lib/db/settings'
   import { setCooked } from '../lib/food'
+  import { backupDue } from '../lib/progress'
   import { loadDinner, saveKcal } from '../lib/today'
-  import { loadLastWorkout } from '../lib/training'
+  import { openWorkout } from '../lib/started'
+  import { loadLastWorkout, loadNextWorkout } from '../lib/training'
   import NumberField from './NumberField.svelte'
 
   // The parent remounts this component when the date changes.
@@ -14,7 +17,18 @@
   // svelte-ignore state_referenced_locally
   const date = today
   const dinner = live(() => loadDinner(db, date))
-  const workout = live(async () => ({ last: await loadLastWorkout(db, date) }))
+  const workout = live(async () => ({
+    last: await loadLastWorkout(db, date),
+    next: await loadNextWorkout(db, date),
+  }))
+  const remind = live(async () => {
+    const { lastBackupAt } = await getSettings(db)
+    const oldest = [
+      await db.setLogs.orderBy('date').first(), await db.dayLogs.orderBy('date').first(), await db.weights.orderBy('date').first(),
+    ].flatMap((row) => (row ? [row.date] : [])).sort()[0]
+    return backupDue(lastBackupAt && localDate(new Date(lastBackupAt)), oldest ?? null, date)
+      ? { never: lastBackupAt === null } : null
+  })
   const settings = live(() => getSettings(db))
   // Wrapped, so that "no entry yet" differs from "still loading".
   const kcal = live(async () => ({ value: (await db.dayLogs.get(date))?.kcal ?? null }))
@@ -35,6 +49,13 @@
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+{#if $remind}
+  <div class="remind">
+    <p>{$remind.never ? 'Varukoopiat pole veel tehtud.' : 'Viimane varukoopia on üle kahe nädala vana.'}</p>
+    <button type="button" class="link" onclick={() => run(() => exportBackup(db))}>Tee varukoopia</button>
+  </div>
+{/if}
 
 <section>
   <h2>Kool</h2>
@@ -75,13 +96,23 @@
   <h2>Trenn</h2>
   {#if $workout}
     {const last = $derived($workout.last)}
+    {const next = $derived($workout.next)}
     {#if last}
       <p>{last.date === today ? 'Täna tehtud' : `Viimati ${formatShortDate(last.date)}`}</p>
       <p class="muted small">{last.names.join(', ')}</p>
     {:else}
       <p class="muted">Ühtegi trenni pole veel kirjas.</p>
     {/if}
-    <div class="pair"><a class="btn" href="#/trenn">{last?.date === today ? 'Ava trenn' : 'Alusta trenni'}</a></div>
+    {#if next && last?.date !== today}
+      <p class="next">Järgmisena: {next.name}</p>
+      <p class="muted small">{next.exercises.map((e) => e.name).join(', ')}</p>
+      <div class="pair">
+        <button type="button" class="btn" onclick={() => openWorkout(localDate(), next.exercises.map((e) => e.id))}>Alusta</button>
+        <a class="btn" href="#/trenn">Muu trenn</a>
+      </div>
+    {:else}
+      <div class="pair"><a class="btn" href="#/trenn">{last?.date === today ? 'Ava trenn' : 'Alusta trenni'}</a></div>
+    {/if}
   {/if}
 </section>
 
@@ -108,6 +139,18 @@
     font-weight: 600;
     text-decoration: none;
   }
+  .next { margin-top: 12px; }
+  .remind {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+    padding: 6px 14px;
+    background: var(--surface);
+    border-radius: var(--radius);
+  }
+  .remind .link { flex: none; }
   .pair { display: flex; gap: 10px; margin-top: 14px; }
   .timetable { margin: 4px 0 10px; }
   a.btn { color: var(--text); text-decoration: none; }

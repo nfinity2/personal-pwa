@@ -17,7 +17,8 @@ All on neli vahekaarti: Täna, Trenn, Toit ja Pood. Seaded avanevad Täna-vaate 
 - Kuupäev ja tervitus, kui oled profiilis nime kirja pannud.
 - Kool: nupp „Ava tunniplaan“. Kui linki pole, näed „Lisa tunniplaani link“.
 - Õhtusöök: tänane roog menüüst. „Ava menüü“, „Märgi tehtuks“ ja „Võta tagasi“.
-- Trenn: viimase trenni harjutused. „Alusta trenni“ või „Ava trenn“.
+- Trenn: viimase trenni harjutused ja järgmine sinu enda trenn, mis on kõige kauem tegemata. „Alusta“ avab selle kohe.
+- Kui viimane varukoopia on üle kahe nädala vana, näed meeldetuletust ja nuppu „Tee varukoopia“.
 - Kalorid: kirjuta väljale „Täna söödud“ päeva kalorid ja näed, kui palju eesmärgist puudu on.
 
 ### Trenn
@@ -32,6 +33,7 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - Puhkuse taimeril on „+30 s“ ja „Lõpeta“.
 - Kui eelmine kord tulid kõik seeriad täis, pakub rakendus suuremat kaalu („Proovi … kg“).
 - „Jäta tänased harjutused trennina meelde“: anna nimi ja vajuta „Jäta meelde“. Salvestatud trenn ilmub jaotisse „Minu trennid“ ja avaneb ühe puudutusega.
+- „Vaata arengut“: iga harjutuse raskeim seeria ajas, sinu parim tulemus ja kehakaalu graafik.
 - „Muuda harjutusi“: nimi, seeriad, korduste vahemik, puhkus ja kaalu samm. Seal saab harjutuse peita või taastada ja salvestatud trenni kustutada.
 - Sulgpall: kuupäev ja kestus (60, 90, 120 min või „Oma aeg“), siis „Lisa sulgpall“.
 

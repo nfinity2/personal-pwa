@@ -41,6 +41,8 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   `oldExercises.ts` only cleans up what versions 2 and 3 seeded.
 - What was started today without saved sets is in localStorage (`started.ts`), not
   in backups: iOS may close the app between sets.
+- `progress.ts` holds the chart data, the next workout (the named one that has
+  waited longest) and the rule for the backup reminder.
 - To-dos were removed from the UI; the `todos` table stays for old backups.
 
 ## Food flow
