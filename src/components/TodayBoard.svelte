@@ -7,7 +7,6 @@
   import { newId } from '../lib/id'
   import { dueLabel, loadDinner, saveKcal, splitTodos } from '../lib/today'
   import { DAY_LABELS, loadSuggestedDay } from '../lib/training'
-  import Lessons from './Lessons.svelte'
   import NumberField from './NumberField.svelte'
   import Sheet from './Sheet.svelte'
   import TextField from './TextField.svelte'
@@ -92,10 +91,15 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-<Lessons {today} />
-
 <section>
-  <h2>Ülesanded</h2>
+  <h2>Kool</h2>
+  {#if $settings}
+    {#if $settings.timetableUrl}
+      <a class="btn timetable" href={$settings.timetableUrl} target="_blank" rel="noopener noreferrer">Ava tunniplaan</a>
+    {:else}
+      <a class="link" href="#/seaded">Lisa tunniplaani link</a>
+    {/if}
+  {/if}
   {#if $todos}
     <ul>
       {#each lists.open as todo (todo.id)}{@render row(todo)}{:else}
@@ -226,6 +230,7 @@
     text-decoration: none;
   }
   .pair { display: flex; gap: 10px; margin-top: 14px; }
+  .timetable { margin: 4px 0 10px; }
   a.btn { color: var(--text); text-decoration: none; }
   .stack { display: grid; gap: 10px; margin-top: 16px; }
 </style>

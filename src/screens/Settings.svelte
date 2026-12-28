@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Icon from '../components/Icon.svelte'
-  import LessonImport from '../components/LessonImport.svelte'
   import NumberField from '../components/NumberField.svelte'
   import Segmented from '../components/Segmented.svelte'
   import { formatDateTime, localDate } from '../lib/dates'
@@ -13,6 +13,7 @@
   import type { Settings, Store } from '../lib/db/schema'
   import { getSettings, updateSettings } from '../lib/db/settings'
   import { saveTextFile } from '../lib/files'
+  import { parseHttpsUrl } from '../lib/url'
   import { requestPersistence, type PersistState } from '../lib/storage'
 
   const settings = live(() => getSettings(db))
@@ -46,6 +47,15 @@
       console.error(err)
       message = { text: 'Salvestamine ebaõnnestus.', error: true }
     }
+  }
+
+  let linkError = $state('')
+
+  // Saves while typing, so that a paste is enough; an unfinished address waits.
+  function saveLink(text: string, done: boolean) {
+    const url = parseHttpsUrl(text)
+    linkError = done && text.trim() && !url ? 'Link peab algama https:// ja olema terviklik.' : ''
+    if (url || !text.trim()) void save({ timetableUrl: url })
   }
 
   async function exportData() {
@@ -135,9 +145,19 @@
     {/if}
   </section>
 
-  <LessonImport />
+  <section>
+    <h2>Kool</h2>
+    <label for="timetable-url">Tunniplaani link</label>
+    <input id="timetable-url" class="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off"
+      spellcheck="false" placeholder="https://" value={untrack(() => s.timetableUrl ?? '')}
+      aria-invalid={!!linkError} oninput={(e) => saveLink(e.currentTarget.value, false)}
+      onchange={(e) => saveLink(e.currentTarget.value, true)} />
+    <p class={['small', linkError ? 'error' : 'muted']} role="status">
+      {linkError || 'Kleebi siia oma rühma avalik tunniplaan. Nupp ilmub Täna-vaatesse.'}
+    </p>
+  </section>
 
-  <section class="data">
+  <section>
     <h2>Andmed</h2>
     <p class="muted small">
       {s.lastBackupAt ? `Viimane varukoopia: ${formatDateTime(s.lastBackupAt)}.` : 'Varukoopiat pole veel tehtud.'}
@@ -170,8 +190,19 @@
 <style>
   header { display: flex; align-items: center; gap: 4px; margin: 0 0 20px -14px; }
   header a { display: grid; place-items: center; width: 48px; height: 48px; color: var(--text); }
-  .data { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+  section + section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
   h2 { margin-bottom: 8px; }
+  .url {
+    width: 100%;
+    height: 48px;
+    margin: 6px 0;
+    padding: 0 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .url::placeholder { color: var(--muted); }
+  .url[aria-invalid='true'] { border-color: var(--danger); }
   .actions { display: grid; gap: 10px; margin: 16px 0 12px; }
   .confirm { padding: 18px; background: var(--surface); border-radius: var(--radius); margin: 16px 0 12px; }
   .confirm .actions { margin-bottom: 0; }

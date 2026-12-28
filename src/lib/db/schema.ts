@@ -1,3 +1,5 @@
+import { parseHttpsUrl } from '../url'
+
 export type Store = 'rimi' | 'coop'
 
 export interface Settings {
@@ -11,6 +13,8 @@ export interface Settings {
   coffeeMilk: boolean
   /** Coffee milk per week in ml. */
   coffeeMilkMl: number
+  /** Public timetable page of the user's group; opened, never fetched. */
+  timetableUrl: string | null
   /** ISO timestamp of the last successful export. */
   lastBackupAt: string | null
 }
@@ -24,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   minDinnerKcal: 900,
   coffeeMilk: true,
   coffeeMilkMl: 1000,
+  timetableUrl: null,
   lastBackupAt: null,
 }
 
@@ -73,16 +78,6 @@ export interface Todo {
   due: string | null
   createdAt: string
   doneAt: string | null
-}
-
-export interface Lesson {
-  id: string
-  date: string
-  /** Local "HH:MM". */
-  start: string
-  end: string
-  name: string
-  room: string
 }
 
 export interface DayLog {
@@ -193,6 +188,7 @@ function isSettings(row: Row): boolean {
     isPositiveInt(s.minDinnerKcal) &&
     typeof s.coffeeMilk === 'boolean' &&
     isPositiveInt(s.coffeeMilkMl) &&
+    (s.timetableUrl === null || parseHttpsUrl(s.timetableUrl) !== null) &&
     isIsoOrNull(s.lastBackupAt)
   )
 }
@@ -205,7 +201,6 @@ const int: Check = (v) => Number.isInteger(v) && (v as number) >= 0
 const pos: Check = isPositiveInt
 const num: Check = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const date: Check = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
-const time: Check = (v) => typeof v === 'string' && /^\d\d:\d\d$/.test(v)
 const iso: Check = (v) => v !== null && isIsoOrNull(v)
 const oneOf = (...options: readonly unknown[]): Check => (v) => options.includes(v)
 const nullable = (check: Check): Check => (v) => v === null || check(v)
@@ -277,7 +272,6 @@ export const TABLES: Record<string, TableInfo> = {
       source: oneOf('plan', 'manual'), order: num,
     }),
   },
-  lessons: { since: 3, isValid: shape({ id, date, start: time, end: time, name: str, room: str }) },
 }
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 2

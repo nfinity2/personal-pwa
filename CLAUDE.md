@@ -39,9 +39,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - Coffee milk is the ingredient `piim`, settled when a later week is planned.
 
 ## Timetable
-- Lessons come only from calendar (.ics) text the user pastes or picks. Do not
-  fetch Tahvel: it sends no CORS headers and its robots.txt bars automation.
-- Keep teacher names out of the database; they are not needed.
+- The app only opens the user's timetable link (Settings). Do not fetch Tahvel:
+  it sends no CORS headers and its robots.txt bars automation. Importing .ics
+  files by hand was built and dropped: too much work for the user.
 
 ## UI
 - Dark only. Tokens in `src/app.css`; one accent (reflector yellow).
