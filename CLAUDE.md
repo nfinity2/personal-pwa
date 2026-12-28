@@ -32,6 +32,12 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - Money is integer cents. Amounts are integer g, ml or pcs. Dates are local
   `YYYY-MM-DD`; timestamps are ISO strings.
 
+## Food flow
+- `createPlan` writes the plan and its shopping list; `finishShopping` moves
+  ticked goods to the pantry; `setCooked` takes a dinner out of it (and undoes).
+- The planner (`src/lib/planner/`) is pure and never reads the database.
+- Coffee milk is the ingredient `piim`, settled when a later week is planned.
+
 ## UI
 - Dark only. Tokens in `src/app.css`; one accent (reflector yellow).
 - No gradients, glows or emoji. Touch targets at least 48 px, inputs at least

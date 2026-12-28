@@ -97,6 +97,12 @@ describe('planDinners', () => {
     expect(r.plan!.totalCents).toBe(1800)
   })
 
+  it('names a price that is missing because the pantry runs out', () => {
+    const r = plan({ recipes: ab, pantry: { a: 100, b: 100 } })
+    expect(r.status).toBe('no-plan')
+    expect(r.missingPrices.flatMap((m) => m.ingredientIds)).toEqual(['a', 'b'])
+  })
+
   it('reports the exact shortfall together with the cheapest plan', () => {
     const packages = [pack('a', 100, 199), pack('b', 100, 250)]
     const total = 3 * 199 + 250

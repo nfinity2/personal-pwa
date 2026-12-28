@@ -148,6 +148,11 @@ export function planDinners(input: PlannerInput): PlannerResult {
     coffeeMilk && !offers.has(coffeeMilk.ingredientId) ? toBuy(coffeeMilk.ingredientId, used) : 0
   const found = best as { picked: number[]; cost: number } | null
   if (!found) {
+    // Pantry stock without a price can be enough for one dinner but not for the plan.
+    for (const { recipe, needs } of candidates) {
+      const short = needs.filter(([id, n]) => !offers.has(id) && n * dinners > have(id)).map(([id]) => id)
+      if (short.length) missingPrices.push({ recipeId: recipe.id, ingredientIds: short })
+    }
     const amount = milkShort(0)
     return {
       status: 'no-plan', plan: null, missingPrices, belowMinKcal,
