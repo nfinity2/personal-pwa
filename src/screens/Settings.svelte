@@ -128,6 +128,10 @@
       <input type="checkbox" role="switch" checked={s.coffeeMilk}
         onchange={(e) => save({ coffeeMilk: e.currentTarget.checked })} />
     </label>
+    {#if s.coffeeMilk}
+      <NumberField label="Kohvipiima nädalas" unit="ml" value={s.coffeeMilkMl} min={100} max={10000}
+        onsave={(v) => v !== null && save({ coffeeMilkMl: v })} />
+    {/if}
   </section>
 
   <section>

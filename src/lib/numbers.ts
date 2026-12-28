@@ -11,3 +11,6 @@ export function formatDecimal(value: number, maxDecimals = 2): string {
 
 /** Formats euros with two decimals: 25.5 gives "25,50". */
 export const formatMoney = (euros: number): string => euros.toFixed(2).replace('.', ',')
+
+/** Formats integer cents: 1050 gives "10,50 €". */
+export const formatCents = (cents: number): string => `${formatMoney(cents / 100)}\u00a0€`

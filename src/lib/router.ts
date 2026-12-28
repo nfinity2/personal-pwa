@@ -1,18 +1,21 @@
-import { readable } from 'svelte/store'
+import { derived, readable } from 'svelte/store'
 
 export const ROUTES = ['tana', 'trenn', 'toit', 'pood', 'seaded'] as const
 export type Route = (typeof ROUTES)[number]
 
-function currentRoute(): Route {
-  const name = location.hash.replace(/^#\//, '')
-  return ROUTES.find((r) => r === name) ?? 'tana'
-}
+/** Hash split on "/": "#/toit/hinnad" gives ["toit", "hinnad"]. */
+const segments = () => location.hash.replace(/^#\//, '').split('/').filter(Boolean)
 
-export const route = readable<Route>(currentRoute(), (set) => {
+const path = readable<string[]>(segments(), (set) => {
   const update = () => {
-    set(currentRoute())
+    set(segments())
     window.scrollTo(0, 0)
   }
   window.addEventListener('hashchange', update)
   return () => window.removeEventListener('hashchange', update)
 })
+
+export const route = derived(path, ([name]): Route => ROUTES.find((r) => r === name) ?? 'tana')
+
+/** Segments after the tab name, for pages inside a tab. */
+export const subpath = derived(path, (p) => p.slice(1))

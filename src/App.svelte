@@ -1,11 +1,15 @@
 <script lang="ts">
+  import RestTimer from './components/RestTimer.svelte'
   import TabBar from './components/TabBar.svelte'
   import { db } from './lib/db/db'
   import { applyUpdate } from './lib/pwa'
   import { route } from './lib/router'
   import { requestPersistence } from './lib/storage'
+  import Food from './screens/Food.svelte'
   import Settings from './screens/Settings.svelte'
+  import Shopping from './screens/Shopping.svelte'
   import Today from './screens/Today.svelte'
+  import Training from './screens/Training.svelte'
 
   void requestPersistence()
   const opened = db.open()
@@ -18,14 +22,11 @@
     {:else if $route === 'seaded'}
       <Settings />
     {:else if $route === 'trenn'}
-      <h1>Trenn</h1>
-      <p class="muted soon">Treeningpäevad jõuavad siia 2. etapis.</p>
+      <Training />
     {:else if $route === 'toit'}
-      <h1>Toit</h1>
-      <p class="muted soon">Menüü, retseptid ja hinnad jõuavad siia 4. etapis.</p>
+      <Food />
     {:else}
-      <h1>Pood</h1>
-      <p class="muted soon">Ostunimekiri jõuab siia 4. etapis.</p>
+      <Shopping />
     {/if}
   {:catch}
     <h1>Andmeid ei saa avada</h1>
@@ -40,6 +41,7 @@
   </div>
 {/if}
 
+<RestTimer />
 <TabBar current={$route === 'seaded' ? 'tana' : $route} />
 
 <style>

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { countRows, createBackup, parseBackup, restoreBackup } from '../src/lib/db/backup'
 import { AppDb } from '../src/lib/db/db'
@@ -17,12 +18,13 @@ const codeOf = (text: string) => {
   }
   return 'accepted'
 }
+const emptyTables = Object.fromEntries(Object.keys(TABLES).map((name) => [name, []]))
 const file = (over: object = {}) =>
   JSON.stringify({
     app: 'personal-pwa',
     schemaVersion: SCHEMA_VERSION,
     exportedAt: '2026-12-28T10:00:00.000Z',
-    tables: { settings: [DEFAULT_SETTINGS] },
+    tables: { ...emptyTables, settings: [DEFAULT_SETTINGS] },
     ...over,
   })
 
@@ -49,7 +51,7 @@ describe('backup', () => {
     await updateSettings(db, { kcalTarget: 1, store: 'coop' })
 
     const backup = parseBackup(text)
-    expect(countRows(backup)).toBe(1)
+    expect(countRows(backup)).toBeGreaterThan(50)
     await restoreBackup(db, backup)
     expect(await getSettings(db)).toEqual({ ...DEFAULT_SETTINGS, kcalTarget: 2950, budgetCents: 2550 })
   })
@@ -63,8 +65,30 @@ describe('backup', () => {
     expect((await getSettings(db)).kcalTarget).toBe(2950)
   })
 
+  it('imports a version 1 backup and leaves newer tables alone', async () => {
+    const old = file({ schemaVersion: 1, tables: { settings: [{ ...DEFAULT_SETTINGS, kcalTarget: 2800 }] } })
+    await restoreBackup(db, parseBackup(old))
+    expect((await getSettings(db)).kcalTarget).toBe(2800)
+    expect(await db.recipes.count()).toBe(12)
+  })
+
+  it('upgrades a version 1 database with seeds and keeps settings', async () => {
+    const v1 = new Dexie('test')
+    v1.version(1).stores({ settings: 'id' })
+    await v1.table('settings').put({ ...DEFAULT_SETTINGS, kcalTarget: 2700 })
+    v1.close()
+    expect((await getSettings(db)).kcalTarget).toBe(2700)
+    expect(await db.exercises.count()).toBe(20)
+  })
+
+  it('seeds valid rows without any price', async () => {
+    const backup = await createBackup(db)
+    expect(codeOf(JSON.stringify(backup))).toBe('accepted')
+    expect(await db.packages.filter((p) => p.priceCents !== null).count()).toBe(0)
+  })
+
   it('accepts a settings row that lacks a newer field', () => {
-    expect(codeOf(file({ tables: { settings: [{ id: 'app', kcalTarget: 3000 }] } }))).toBe('accepted')
+    expect(codeOf(file({ tables: { ...emptyTables, settings: [{ id: 'app', kcalTarget: 3000 }] } }))).toBe('accepted')
   })
 
   it.each([
@@ -75,7 +99,7 @@ describe('backup', () => {
     ['damaged', file({ schemaVersion: 'x' })],
     ['damaged', file({ exportedAt: 'yesterday' })],
     ['damaged', file({ tables: {} })],
-    ['damaged', file({ tables: { settings: [{ ...DEFAULT_SETTINGS, kcalTarget: '3100' }] } })],
+    ['damaged', file({ tables: { ...emptyTables, settings: [{ ...DEFAULT_SETTINGS, kcalTarget: '3100' }] } })],
   ])('rejects a bad file as %s', (code, text) => {
     expect(codeOf(text)).toBe(code)
   })
