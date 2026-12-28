@@ -7,6 +7,7 @@
   import { newId } from '../lib/id'
   import { dueLabel, loadDinner, saveKcal, splitTodos } from '../lib/today'
   import { DAY_LABELS, loadSuggestedDay } from '../lib/training'
+  import Lessons from './Lessons.svelte'
   import NumberField from './NumberField.svelte'
   import Sheet from './Sheet.svelte'
   import TextField from './TextField.svelte'
@@ -91,8 +92,10 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
+<Lessons {today} />
+
 <section>
-  <h2>Kool</h2>
+  <h2>Ülesanded</h2>
   {#if $todos}
     <ul>
       {#each lists.open as todo (todo.id)}{@render row(todo)}{:else}

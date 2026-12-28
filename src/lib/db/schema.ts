@@ -75,6 +75,16 @@ export interface Todo {
   doneAt: string | null
 }
 
+export interface Lesson {
+  id: string
+  date: string
+  /** Local "HH:MM". */
+  start: string
+  end: string
+  name: string
+  room: string
+}
+
 export interface DayLog {
   date: string
   kcal: number
@@ -195,6 +205,7 @@ const int: Check = (v) => Number.isInteger(v) && (v as number) >= 0
 const pos: Check = isPositiveInt
 const num: Check = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const date: Check = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
+const time: Check = (v) => typeof v === 'string' && /^\d\d:\d\d$/.test(v)
 const iso: Check = (v) => v !== null && isIsoOrNull(v)
 const oneOf = (...options: readonly unknown[]): Check => (v) => options.includes(v)
 const nullable = (check: Check): Check => (v) => v === null || check(v)
@@ -266,6 +277,7 @@ export const TABLES: Record<string, TableInfo> = {
       source: oneOf('plan', 'manual'), order: num,
     }),
   },
+  lessons: { since: 3, isValid: shape({ id, date, start: time, end: time, name: str, room: str }) },
 }
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3

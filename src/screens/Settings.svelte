@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte'
+  import LessonImport from '../components/LessonImport.svelte'
   import NumberField from '../components/NumberField.svelte'
   import Segmented from '../components/Segmented.svelte'
   import { formatDateTime, localDate } from '../lib/dates'
@@ -134,7 +135,9 @@
     {/if}
   </section>
 
-  <section>
+  <LessonImport />
+
+  <section class="data">
     <h2>Andmed</h2>
     <p class="muted small">
       {s.lastBackupAt ? `Viimane varukoopia: ${formatDateTime(s.lastBackupAt)}.` : 'Varukoopiat pole veel tehtud.'}
@@ -167,7 +170,7 @@
 <style>
   header { display: flex; align-items: center; gap: 4px; margin: 0 0 20px -14px; }
   header a { display: grid; place-items: center; width: 48px; height: 48px; color: var(--text); }
-  section + section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .data { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
   h2 { margin-bottom: 8px; }
   .actions { display: grid; gap: 10px; margin: 16px 0 12px; }
   .confirm { padding: 18px; background: var(--surface); border-radius: var(--radius); margin: 16px 0 12px; }

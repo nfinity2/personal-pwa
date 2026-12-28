@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import {
   SCHEMA_VERSION,
-  type BadmintonLog, type DayLog, type Exercise, type Ingredient, type Package,
+  type BadmintonLog, type DayLog, type Exercise, type Ingredient, type Lesson, type Package,
   type PantryItem, type Recipe, type SetLog, type Settings, type ShoppingItem,
   type Todo, type WeekPlan,
 } from './schema'
@@ -20,6 +20,8 @@ export class AppDb extends Dexie {
   pantry!: EntityTable<PantryItem, 'ingredientId'>
   plans!: EntityTable<WeekPlan, 'weekStart'>
   shopping!: EntityTable<ShoppingItem, 'id'>
+
+  lessons!: EntityTable<Lesson, 'id'>
 
   constructor(name = 'paevik') {
     super(name)
@@ -40,6 +42,7 @@ export class AppDb extends Dexie {
         shopping: 'id',
       })
       .upgrade(seed)
+    this.version(3).stores({ lessons: 'id, date' })
     // A new database skips upgrades and only fires populate.
     this.on('populate', seed)
     if (this.verno !== SCHEMA_VERSION) throw new Error('SCHEMA_VERSION is out of date')

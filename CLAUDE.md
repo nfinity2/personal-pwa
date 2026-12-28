@@ -38,6 +38,11 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - The planner (`src/lib/planner/`) is pure and never reads the database.
 - Coffee milk is the ingredient `piim`, settled when a later week is planned.
 
+## Timetable
+- Lessons come only from calendar (.ics) text the user pastes or picks. Do not
+  fetch Tahvel: it sends no CORS headers and its robots.txt bars automation.
+- Keep teacher names out of the database; they are not needed.
+
 ## UI
 - Dark only. Tokens in `src/app.css`; one accent (reflector yellow).
 - No gradients, glows or emoji. Touch targets at least 48 px, inputs at least
