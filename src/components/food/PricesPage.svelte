@@ -7,6 +7,7 @@
   import Segmented from '../Segmented.svelte'
   import PackageSheet from './PackageSheet.svelte'
   import PriceRow from './PriceRow.svelte'
+  import ReceiptSheet from './ReceiptSheet.svelte'
 
   const query = live(async () => ({
     settings: await getSettings(db),
@@ -20,6 +21,8 @@
   let chosen = $state<Store | null>(null)
   const store = $derived(chosen ?? data?.settings.store ?? null)
   let editing = $state<string | null>(null)
+  let receiptOpen = $state(false)
+  let savedCount = $state(0)
 
   const ingredients = $derived(new Map(data?.ingredients.map((i) => [i.id, i])))
   const rows = $derived(
@@ -63,6 +66,8 @@
 
 {#if data && store}
   <Segmented label="Pood" options={STORES} value={store} onselect={(s) => (chosen = s)} />
+  <button type="button" class="btn receipt" onclick={() => { savedCount = 0; receiptOpen = true }}>Loe hinnad tšekilt</button>
+  {#if savedCount}<p class="small" role="status">Salvestatud hindu: {savedCount}.</p>{/if}
   <p class="progress">
     <strong>{done}/{rows.length} hinda</strong>
     <span class="muted small">Pakendi hind eurodes. Suuruse muutmiseks puuduta suurust.</span>
@@ -77,6 +82,11 @@
   </ul>
 {/if}
 
+{#if receiptOpen && data && store}
+  <ReceiptSheet {store} ingredients={data.ingredients} packages={data.packages} onclose={() => (receiptOpen = false)}
+    onsaved={(s, count) => { chosen = s; savedCount = count; receiptOpen = false }} />
+{/if}
+
 {#if open && openIngredient}
   <PackageSheet pack={open} ingredient={openIngredient} recipes={data?.recipes ?? []}
     only={rows.filter((p) => p.ingredientId === open.ingredientId).length === 1}
@@ -84,5 +94,6 @@
 {/if}
 
 <style>
+  .receipt { width: 100%; margin: 12px 0 4px; }
   .progress { display: grid; margin: 8px 0 12px; }
 </style>

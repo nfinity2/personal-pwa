@@ -1,6 +1,7 @@
 <script lang="ts">
   import { db } from '../../lib/db/db'
   import type { Ingredient, PantryItem } from '../../lib/db/schema'
+  import { removeFromPantry } from '../../lib/goods'
   import { attempt, parseWhole, setPantryAmount } from '../../lib/recipes'
 
   interface Props {
@@ -16,7 +17,8 @@
   let error = $state('')
 
   async function save(amount: number) {
-    error = await attempt(() => setPantryAmount(db, ingredient.id, amount))
+    error = await attempt(() =>
+      amount ? setPantryAmount(db, ingredient.id, amount) : removeFromPantry(db, ingredient.id))
   }
 
   // Positive amounts are saved while typing. Zero removes the row, so it waits for the field to be left.

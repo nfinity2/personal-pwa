@@ -6,8 +6,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - No attribution in commits, PRs or files: no Co-Authored-By, no "Generated
   with", no session links. Commit as the repo owner.
 - Ask before pushing, deploying, or changing repository settings.
-- No backend, accounts, analytics, AI features or scraping. No network requests
-  at runtime beyond the app's own files.
+- No backend, accounts, analytics or scraping. No network requests at runtime
+  beyond the app's own files. The weekly advisor only builds a question that the
+  user shares with an AI app of their choice; never add API keys.
 - Never invent grocery prices. Seeded prices stay empty.
 - No personal data or secrets in the repo.
 - UI text in Estonian. Code, comments and docs in English.
@@ -32,10 +33,19 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - Money is integer cents. Amounts are integer g, ml or pcs. Dates are local
   `YYYY-MM-DD`; timestamps are ISO strings.
 
+## Training
+- Days are rows in `trainingDays`; ready-made programs are in
+  `src/lib/db/programs.ts`. Day and exercise ids there are permanent, because
+  logged sets refer to them.
+- To-dos were removed from the UI; the `todos` table stays for old backups.
+
 ## Food flow
 - `createPlan` writes the plan and its shopping list; `finishShopping` moves
   ticked goods to the pantry; `setCooked` takes a dinner out of it (and undoes).
 - The planner (`src/lib/planner/`) is pure and never reads the database.
+- `goods.ts` reads free text: pantry notes (unknown goods become ingredients
+  without packages) and receipts. The app has no image recognition; the user's AI
+  app turns the photo into text, and prices are saved only after confirmation.
 - Coffee milk is the ingredient `piim`, settled when a later week is planned.
 
 ## Timetable

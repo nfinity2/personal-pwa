@@ -1,4 +1,5 @@
 import type { AppDb } from './db'
+import { defaultDays } from './programs'
 import { SCHEMA_VERSION, TABLES, type Row } from './schema'
 
 const APP_ID = 'personal-pwa'
@@ -19,7 +20,10 @@ export class BackupError extends Error {
 }
 
 /** Entry n converts the tables of a version n backup to version n + 1. */
-const BACKUP_MIGRATIONS: Record<number, (tables: Backup['tables']) => Backup['tables']> = {}
+const BACKUP_MIGRATIONS: Record<number, (tables: Backup['tables']) => Backup['tables']> = {
+  // Days were fixed before version 3. Without them the exercises would have no day.
+  2: (tables) => ({ ...tables, trainingDays: defaultDays() as unknown as Row[] }),
+}
 
 const isRecord = (v: unknown): v is Row =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -53,7 +57,8 @@ export function parseBackup(text: string): Backup {
 
   let source = raw.tables as Backup['tables']
   for (let v = schemaVersion; v < SCHEMA_VERSION; v++)
-    source = BACKUP_MIGRATIONS[v]?.(source) ?? source
+    // Version 1 has no exercises, so it must not touch the days either.
+    if (schemaVersion > 1) source = BACKUP_MIGRATIONS[v]?.(source) ?? source
 
   const tables: Backup['tables'] = {}
   for (const [name, info] of Object.entries(TABLES)) {

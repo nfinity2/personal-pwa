@@ -37,9 +37,11 @@
   // Saving shrinks the row, so a double tap would otherwise also save the next set.
   let lockedUntil = 0
 
+  // Bodyweight exercises need no weight; for others the first one is never guessed.
+  const noWeight = $derived(exercise.incrementKg === 0 ? '0' : '')
   const weightText = (i: number, saved?: SetLog) => {
     const value = saved ? saved.weightKg : prefill(last, todaySets, i, exercise.repMin).weightKg
-    return weights[i] ?? (value === null ? '' : formatDecimal(value))
+    return weights[i] ?? (value === null ? noWeight : formatDecimal(value))
   }
   const repsText = (i: number, saved?: SetLog) =>
     reps[i] ?? String(saved ? saved.reps : prefill(last, todaySets, i, exercise.repMin).reps)

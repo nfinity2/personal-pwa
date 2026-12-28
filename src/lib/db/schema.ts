@@ -34,12 +34,18 @@ export const DEFAULT_SETTINGS: Settings = {
 
 // ---- Training ----
 
-export const WORKOUT_DAYS = ['chest', 'back', 'lower', 'upper'] as const
-export type WorkoutDay = (typeof WORKOUT_DAYS)[number]
+export interface TrainingDay {
+  id: string
+  name: string
+  order: number
+  /** Hidden instead of deleted, so that its history can come back. */
+  archived: boolean
+}
 
 export interface Exercise {
   id: string
-  day: WorkoutDay
+  /** TrainingDay id. */
+  day: string
   order: number
   name: string
   sets: number
@@ -47,6 +53,7 @@ export interface Exercise {
   /** Every set at or above this many reps triggers a "more weight" hint. */
   repMax: number
   restSec: number
+  /** 0 for bodyweight exercises. */
   incrementKg: number
   /** Hidden instead of deleted, so that logged sets keep their exercise. */
   archived: boolean
@@ -72,6 +79,7 @@ export interface BadmintonLog {
 
 // ---- Today ----
 
+/** No longer shown; kept so that old entries stay in backups. */
 export interface Todo {
   id: string
   text: string
@@ -224,7 +232,7 @@ export const TABLES: Record<string, TableInfo> = {
   exercises: {
     since: 2,
     isValid: shape({
-      id, day: oneOf(...WORKOUT_DAYS), order: num, name: str, sets: pos, repMin: pos,
+      id, day: id, order: num, name: str, sets: pos, repMin: pos,
       repMax: pos, restSec: int, incrementKg: num, archived: bool,
     }),
   },
@@ -272,6 +280,7 @@ export const TABLES: Record<string, TableInfo> = {
       source: oneOf('plan', 'manual'), order: num,
     }),
   },
+  trainingDays: { since: 3, isValid: shape({ id, name: str, order: num, archived: bool }) },
 }
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3

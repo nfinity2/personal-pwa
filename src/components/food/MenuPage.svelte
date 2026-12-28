@@ -8,6 +8,7 @@
   import type { PlannerResult } from '../../lib/planner/planner'
   import { attempt, planReport, storeName, today } from '../../lib/recipes'
   import Sheet from '../Sheet.svelte'
+  import Advisor from './Advisor.svelte'
   import RecipeView from './RecipeView.svelte'
 
   const query = $derived.by(() => {
@@ -192,6 +193,8 @@
     </section>
   {/if}
 {/if}
+
+{#if data}<Advisor />{/if}
 
 {#if open && openRecipe}
   <Sheet title={openRecipe.name} onclose={() => (openDate = null)}>

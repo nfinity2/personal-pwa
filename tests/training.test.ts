@@ -2,10 +2,11 @@ import 'fake-indexeddb/auto'
 import { get } from 'svelte/store'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDb } from '../src/lib/db/db'
+import { PROGRAMS, programRows } from '../src/lib/db/programs'
 import { TABLES, type SetLog } from '../src/lib/db/schema'
 import { addRest, formatClock, restEnd, secondsLeft, startRest, stopRest, unlockAudio, beep } from '../src/lib/restTimer'
 import {
-  addBadminton, addExercise, deleteSet, lastSession, loadSuggestedDay, moveExercise, parseExercise,
+  addBadminton, addDay, addExercise, applyProgram, byDayOrder, renameDay, setDayArchived, deleteSet, lastSession, loadSuggestedDay, moveExercise, parseExercise,
   parseReps, parseWeight, prefill, saveSet, setArchived, stepWeight, suggestedDay, suggestedWeight,
   updateExercise, type Session,
 } from '../src/lib/training'
@@ -25,22 +26,63 @@ const session = (...sets: [number, number][]): Session => ({
 
 describe('suggestedDay', () => {
   const at = '2026-12-20T10:00:00.000Z'
+  const days = ['chest', 'back', 'lower', 'upper']
   it('starts with chest and rotates through the days', () => {
-    expect(suggestedDay([], '2026-12-28')).toBe('chest')
-    expect(suggestedDay([{ day: 'chest', date: '2026-12-20', at }], '2026-12-28')).toBe('back')
-    expect(suggestedDay([{ day: 'upper', date: '2026-12-20', at }], '2026-12-28')).toBe('chest')
+    expect(suggestedDay([], '2026-12-28', days)).toBe('chest')
+    expect(suggestedDay([{ day: 'chest', date: '2026-12-20', at }], '2026-12-28', days)).toBe('back')
+    expect(suggestedDay([{ day: 'upper', date: '2026-12-20', at }], '2026-12-28', days)).toBe('chest')
   })
   it('stays on the day logged today and ignores future dates', () => {
     const history = [
       { day: 'lower' as const, date: '2026-12-28', at },
       { day: 'upper' as const, date: '2027-01-05', at },
     ]
-    expect(suggestedDay(history, '2026-12-28')).toBe('lower')
+    expect(suggestedDay(history, '2026-12-28', days)).toBe('lower')
   })
   it('reads the history from the database', async () => {
     await db.setLogs.bulkAdd([set('2026-12-20', 0, 50, 8, 'back-0'), set('2026-12-10', 0, 50, 8)])
-    expect(await loadSuggestedDay(db, '2026-12-28')).toEqual({ day: 'lower', loggedToday: false })
-    expect(await loadSuggestedDay(db, '2026-12-20')).toEqual({ day: 'back', loggedToday: true })
+    expect(await loadSuggestedDay(db, '2026-12-28')).toMatchObject({ day: { id: 'lower' }, loggedToday: false })
+    expect(await loadSuggestedDay(db, '2026-12-20')).toMatchObject({ day: { id: 'back' }, loggedToday: true })
+  })
+})
+
+describe('programs', () => {
+  const program = (id: string) => PROGRAMS.find((p) => p.id === id)!
+  const visible = async () => (await db.trainingDays.toArray()).filter((d) => !d.archived).sort(byDayOrder).map((d) => d.name)
+
+  it('have unique day ids and valid rows', () => {
+    const ids = PROGRAMS.flatMap((p) => p.days.map((d) => d.id))
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const p of PROGRAMS) {
+      const { days, exercises } = programRows(p)
+      expect(days.every((d) => TABLES.trainingDays!.isValid({ ...d }))).toBe(true)
+      expect(exercises.every((e) => TABLES.exercises!.isValid({ ...e }))).toBe(true)
+    }
+  })
+
+  it('switch and come back with own edits and history', async () => {
+    await renameDay(db, 'chest', 'Minu rind')
+    await updateExercise(db, 'chest-0', { name: 'Oma harjutus', sets: 3, repMin: 5, repMax: 8, restSec: 60, incrementKg: 5 })
+    await db.setLogs.add(set('2026-12-20', 0, 60, 8))
+    await applyProgram(db, program('home'))
+    expect(await visible()).toEqual(['Päev A', 'Päev B'])
+    expect((await loadSuggestedDay(db, '2026-12-28'))!.day.id).toBe('home-a')
+    await applyProgram(db, program('split'))
+    expect(await visible()).toEqual(['Minu rind', 'Selg', 'Alakeha', 'Ülakeha'])
+    expect((await db.exercises.get('chest-0'))!.name).toBe('Oma harjutus')
+    expect((await loadSuggestedDay(db, '2026-12-28'))!.day.id).toBe('back')
+    expect(await db.exercises.where('day').equals('chest').count()).toBe(4)
+  })
+
+  it('add, hide and restore days, but never hide the last one', async () => {
+    await addDay(db, 'Käed')
+    expect((await visible()).at(-1)).toBe('Käed')
+    await setDayArchived(db, 'chest', true)
+    await setDayArchived(db, 'chest', false)
+    expect((await visible()).at(-1)).toBe('Rind')
+    await applyProgram(db, program('home'))
+    await setDayArchived(db, 'home-a', true)
+    await expect(setDayArchived(db, 'home-b', true)).rejects.toThrow()
   })
 })
 

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { db } from '../../lib/db/db'
-  import type { Exercise, WorkoutDay } from '../../lib/db/schema'
+  import type { Exercise, TrainingDay } from '../../lib/db/schema'
   import { formatDecimal } from '../../lib/numbers'
   import {
-    addExercise, DAY_LABELS, moveExercise, parseExercise, setArchived, updateExercise,
+    addExercise, moveExercise, parseExercise, setArchived, updateExercise,
     type ExerciseForm,
   } from '../../lib/training'
   import Sheet from '../Sheet.svelte'
   import TextField from '../TextField.svelte'
 
   interface Props {
-    day: WorkoutDay
+    day: TrainingDay
     /** Exercises of this day, in order, archived ones included. */
     exercises: Exercise[]
     onclose: () => void
@@ -64,7 +64,7 @@
       return
     }
     const id = editingId
-    if (await write(() => (id ? updateExercise(db, id, result.fields) : addExercise(db, day, result.fields)))) {
+    if (await write(() => (id ? updateExercise(db, id, result.fields) : addExercise(db, day.id, result.fields)))) {
       form = null
     }
   }
@@ -82,7 +82,7 @@
   ] as const
 </script>
 
-<Sheet title="Harjutused: {DAY_LABELS[day]}" {onclose}>
+<Sheet title="Harjutused: {day.name}" {onclose}>
   {#if form}
     <form onsubmit={submit} novalidate>
       <TextField label="Nimi" bind:value={form.name} />

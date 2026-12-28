@@ -1,5 +1,6 @@
 import { localDate } from '../dates'
-import type { Exercise, Ingredient, Package, PantryItem, Recipe, Row, WorkoutDay } from './schema'
+import { PROGRAMS, programRows } from './programs'
+import type { Ingredient, Package, PantryItem, Recipe, Row } from './schema'
 
 /**
  * First-run contents. Prices are always null: only the user enters prices.
@@ -7,7 +8,7 @@ import type { Exercise, Ingredient, Package, PantryItem, Recipe, Row, WorkoutDay
  */
 export function seedRows(): Record<string, Row[]> {
   return {
-    exercises: exercises(),
+    exercises: programRows(PROGRAMS[0]!).exercises,
     ingredients: INGREDIENTS.map(([id, name, unit, , flag]) => ({
       id, name, unit, always: flag === 'always', fresh: flag === 'fresh',
     })) satisfies Ingredient[],
@@ -15,58 +16,6 @@ export function seedRows(): Record<string, Row[]> {
     pantry: [{ ingredientId: 'oli', amount: 500, updated: localDate() }] satisfies PantryItem[],
     recipes: RECIPES.map((r) => ({ ...r, estimated: true, archived: false })) satisfies Recipe[],
   } as unknown as Record<string, Row[]>
-}
-
-// ---- Exercises: cables, dumbbells, bench, squat rack, leg press, lat pulldown, row ----
-
-type Kind = 'compound' | 'isolation'
-
-const EXERCISES: Record<WorkoutDay, [name: string, kind: Kind, incrementKg: number][]> = {
-  chest: [
-    ['Lamades surumine kangiga', 'compound', 2.5],
-    ['Kaldpingil surumine hantlitega', 'compound', 2],
-    ['Lendamine plokkidel', 'isolation', 2.5],
-    ['Triitseps plokil', 'isolation', 2.5],
-  ],
-  back: [
-    ['Ploki allatõmme', 'compound', 2.5],
-    ['Sõudmine istudes', 'compound', 2.5],
-    ['Sõudmine hantliga', 'compound', 2],
-    ['Tõmme näole plokil', 'isolation', 2.5],
-    ['Biitseps hantlitega', 'isolation', 1],
-  ],
-  lower: [
-    ['Kükk kangiga', 'compound', 2.5],
-    ['Rumeenia jõutõmme', 'compound', 2.5],
-    ['Jalapress', 'compound', 5],
-    ['Bulgaaria kükk hantlitega', 'compound', 2],
-    ['Säärelihased jalapressil', 'isolation', 5],
-  ],
-  upper: [
-    ['Õlgadelt surumine hantlitega', 'compound', 2],
-    ['Ploki allatõmme kitsa haardega', 'compound', 2.5],
-    ['Kaldpingil surumine kangiga', 'compound', 2.5],
-    ['Külgtõsted hantlitega', 'isolation', 1],
-    ['Biitseps plokil', 'isolation', 2.5],
-    ['Triitseps pea kohal plokil', 'isolation', 2.5],
-  ],
-}
-
-function exercises(): Exercise[] {
-  return Object.entries(EXERCISES).flatMap(([day, list]) =>
-    list.map(([name, kind, incrementKg], order) => ({
-      id: `${day}-${order}`,
-      day: day as WorkoutDay,
-      order,
-      name,
-      sets: 2,
-      repMin: kind === 'compound' ? 6 : 10,
-      repMax: kind === 'compound' ? 10 : 15,
-      restSec: 120,
-      incrementKg,
-      archived: false,
-    })),
-  )
 }
 
 // ---- Food ----

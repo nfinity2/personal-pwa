@@ -3,8 +3,9 @@ import {
   SCHEMA_VERSION,
   type BadmintonLog, type DayLog, type Exercise, type Ingredient, type Package,
   type PantryItem, type Recipe, type SetLog, type Settings, type ShoppingItem,
-  type Todo, type WeekPlan,
+  type Todo, type TrainingDay, type WeekPlan,
 } from './schema'
+import { defaultDays } from './programs'
 import { seedRows } from './seed'
 
 export class AppDb extends Dexie {
@@ -20,6 +21,7 @@ export class AppDb extends Dexie {
   pantry!: EntityTable<PantryItem, 'ingredientId'>
   plans!: EntityTable<WeekPlan, 'weekStart'>
   shopping!: EntityTable<ShoppingItem, 'id'>
+  trainingDays!: EntityTable<TrainingDay, 'id'>
 
   constructor(name = 'paevik') {
     super(name)
@@ -39,15 +41,18 @@ export class AppDb extends Dexie {
         plans: 'weekStart',
         shopping: 'id',
       })
-      .upgrade(seed)
+      .upgrade((tx) => add(tx, seedRows()))
+    this.version(3)
+      .stores({ trainingDays: 'id' })
+      .upgrade((tx) => add(tx, { trainingDays: defaultDays() }))
     // A new database skips upgrades and only fires populate.
-    this.on('populate', seed)
+    this.on('populate', (tx) => add(tx, { ...seedRows(), trainingDays: defaultDays() }))
     if (this.verno !== SCHEMA_VERSION) throw new Error('SCHEMA_VERSION is out of date')
   }
 }
 
-async function seed(tx: Transaction): Promise<void> {
-  for (const [table, rows] of Object.entries(seedRows())) await tx.table(table).bulkAdd(rows)
+async function add(tx: Transaction, tables: Record<string, object[]>): Promise<void> {
+  for (const [table, rows] of Object.entries(tables)) await tx.table(table).bulkAdd(rows)
 }
 
 export const db = new AppDb()
