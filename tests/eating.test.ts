@@ -4,12 +4,10 @@ import { createBackup, parseBackup } from '../src/lib/db/backup'
 import { AppDb } from '../src/lib/db/db'
 import type { SetLog } from '../src/lib/db/schema'
 import { updateSettings } from '../src/lib/db/settings'
-import { addKcal, averageKcal, loadWeek } from '../src/lib/eating'
-import { createPlan, eatRecipe, finishShopping, loadPlan, savePrice, setCooked, undoEaten } from '../src/lib/food'
+import { createPlan, eatRecipe, finishShopping, loadPlan, savePrice } from '../src/lib/food'
 import { addRecipeToList } from '../src/lib/goods'
 import { exerciseProgress, history, isRecord } from '../src/lib/progress'
 import { weekAverage } from '../src/lib/profile'
-import { saveKcal } from '../src/lib/today'
 
 const MON = '2027-01-04'
 let db: AppDb
@@ -18,7 +16,6 @@ afterEach(async () => {
   parseBackup(JSON.stringify(await createBackup(db)))
   await db.delete()
 })
-const kcal = async (date = MON) => (await db.dayLogs.get(date))?.kcal ?? null
 const amount = async (id: string) => (await db.pantry.get(id))?.amount ?? 0
 const priceAll = async () => {
   let cents = 100
@@ -26,51 +23,23 @@ const priceAll = async () => {
 }
 
 describe('eating', () => {
-  it('adds a recipe to the day, takes it from the pantry, and undoes both', async () => {
+  it('takes a recipe from the pantry and puts back only what was there', async () => {
     await db.pantry.bulkPut([{ ingredientId: 'munad', amount: 10, updated: MON }, { ingredientId: 'rukkileib', amount: 40, updated: MON }])
-    await saveKcal(db, MON, 500)
-    await eatRecipe(db, 'munapuder', MON)
-    expect([await kcal(), await amount('munad'), await amount('rukkileib')]).toEqual([910, 7, 0])
-    const entry = (await db.eaten.toArray())[0]!
-    await Promise.all([undoEaten(db, entry.id), undoEaten(db, entry.id)])
-    // Only what was really there comes back.
-    expect([await kcal(), await amount('munad'), await amount('rukkileib')]).toEqual([500, 10, 40])
+    const undo = await eatRecipe(db, 'munapuder', MON)
+    expect([await amount('munad'), await amount('rukkileib')]).toEqual([7, 0])
+    await undo!()
+    expect([await amount('munad'), await amount('rukkileib')]).toEqual([10, 40])
   })
-
-  it('counts typed kcal and never goes below zero', async () => {
-    await addKcal(db, MON, '600')
-    await addKcal(db, MON, '150')
-    expect(await kcal()).toBe(750)
-    for (const bad of ['', '0', '1,5', 'x', '99999']) await expect(addKcal(db, MON, bad)).rejects.toThrow('täisarvuna')
-    const [a, b] = await db.eaten.toArray()
-    await saveKcal(db, MON, 100)
-    await undoEaten(db, a!.id)
-    expect(await kcal()).toBe(0)
-    await undoEaten(db, b!.id)
-    expect(await kcal()).toBeNull()
-  })
-
-  it('counts a cooked dinner once, wherever it is marked', async () => {
+  it('changes nothing when the pantry has none of it', async () =>
+    expect(await eatRecipe(db, 'mannapuder', MON)).toBeNull())
+  it('marks a planned dinner cooked, once', async () => {
     await priceAll()
     await createPlan(db, MON)
-    const { recipeId } = (await loadPlan(db, MON))!.dinners[0]!
-    const recipe = (await db.recipes.get(recipeId))!
-    await eatRecipe(db, recipeId, MON)
-    await setCooked(db, MON, MON, true)
-    expect(await kcal()).toBe(recipe.kcal)
-    expect((await loadPlan(db, MON))!.dinners[0]!.used).not.toBeNull()
-    await setCooked(db, MON, MON, false)
-    expect(await kcal()).toBeNull()
-  })
-
-  it('shows a week and averages only finished days with an entry', async () => {
-    await saveKcal(db, '2027-01-01', 3000)
-    await saveKcal(db, '2027-01-03', 2000)
-    await saveKcal(db, MON, 100)
-    const week = await loadWeek(db, MON)
-    expect(week.map((d) => d.kcal)).toEqual([null, null, null, 3000, null, 2000, 100])
-    expect(averageKcal(week, MON)).toEqual({ kcal: 2500, days: 2 })
-    expect(averageKcal([], MON)).toBeNull()
+    const dinner = async () => (await loadPlan(db, MON))!.dinners[0]!
+    const undo = await eatRecipe(db, (await dinner()).recipeId, MON)
+    expect((await dinner()).used).not.toBeNull()
+    await undo!()
+    expect((await dinner()).used).toBeNull()
   })
 })
 

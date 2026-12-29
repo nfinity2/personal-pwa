@@ -126,7 +126,7 @@
     <div class="days">
       {#each days as day (day.id)}
         <button type="button" aria-label={day.name} onclick={() => startDay(day)}>
-          <span class="disc" aria-hidden="true"><Plate share={next === day.id ? 1 : 0} small>{day.name.charAt(0).toLocaleUpperCase('et')}</Plate></span>
+          <span class="disc" aria-hidden="true"><Plate share={next === day.id ? 1 : 0}>{day.name.charAt(0).toLocaleUpperCase('et')}</Plate></span>
           <span class="what">
             <span class="name">{day.name}</span>
             <span class="muted small">{exercisesOf(day, $data.exercises).map((e) => e.name).join(', ')}</span>

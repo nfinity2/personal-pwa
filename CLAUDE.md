@@ -49,10 +49,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - To-dos were removed from the UI; the `todos` table stays for old backups.
 
 ## Eating
-- `dayLogs` holds one kcal total per day, which the user may overwrite. `eaten`
-  holds what was added by tapping, so that it can be taken back (`eating.ts`).
-- `setCooked` also adds the dinner's kcal, under the fixed id `dinner-<date>`, so a
-  dinner counts once. `eatRecipe` and `undoEaten` go through it for planned dinners.
+- Daily kcal tracking was built and removed: the user did not want it. The tables
+  `dayLogs` and `eaten` and the setting `kcalTarget` stay for old backups.
+- `eatRecipe` takes a recipe from the pantry and returns its undo.
 - `reservedAmounts` is food promised to open dinners; other recipes may not use it.
 
 ## Food flow

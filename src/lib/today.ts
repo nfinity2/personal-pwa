@@ -14,8 +14,3 @@ export async function loadDinner(db: AppDb, today: string): Promise<TodayDinner 
   if (!plan || !dinner) return null
   return { weekStart: plan.weekStart, dinner, recipe: await db.recipes.get(dinner.recipeId) }
 }
-
-export async function saveKcal(db: AppDb, date: string, kcal: number | null): Promise<void> {
-  if (kcal === null) await db.dayLogs.delete(date)
-  else await db.dayLogs.put({ date, kcal })
-}

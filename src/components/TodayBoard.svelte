@@ -10,7 +10,6 @@
   import { openWorkout } from '../lib/started'
   import { loadLastWorkout, loadNextWorkout } from '../lib/training'
   import DishArt from './food/DishArt.svelte'
-  import Food from './today/Food.svelte'
   import Weight from './today/Weight.svelte'
 
   // The parent remounts this component when the date changes.
@@ -26,7 +25,7 @@
   const remind = live(async () => {
     const { lastBackupAt } = await getSettings(db)
     const oldest = [
-      await db.setLogs.orderBy('date').first(), await db.dayLogs.orderBy('date').first(), await db.weights.orderBy('date').first(),
+      await db.setLogs.orderBy('date').first(), await db.weights.orderBy('date').first(),
     ].flatMap((row) => (row ? [row.date] : [])).sort()[0]
     return backupDue(lastBackupAt && localDate(new Date(lastBackupAt)), oldest ?? null, date)
       ? { never: lastBackupAt === null } : null
@@ -55,8 +54,6 @@
   </div>
 {/if}
 
-<Food {today} />
-
 <section class="card">
   <h2>Õhtusöök</h2>
   {#if $dinner}
@@ -76,7 +73,7 @@
         const { weekStart, dinner: d } = $dinner!
         return run(() => setCooked(db, weekStart, date, !d.used))
       }}>
-        {$dinner.dinner.used ? 'Võta tagasi' : 'Tehtud ja söödud'}
+        {$dinner.dinner.used ? 'Võta tagasi' : 'Märgi tehtuks'}
       </button>
       <a class="btn" href="#/toit">Menüü</a>
     </div>

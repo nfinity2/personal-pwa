@@ -26,3 +26,12 @@ export async function savePantry(db: AppDb, pantry: Pantry): Promise<void> {
   await db.pantry.bulkPut(rows.filter((p) => p.amount > 0))
   await db.pantry.bulkDelete(rows.filter((p) => p.amount <= 0).map((p) => p.ingredientId))
 }
+
+/** Returns what was taken, exactly as much as there really was. */
+export function putBack(pantry: Pantry, used: readonly Amount[], date: string): void {
+  for (const { ingredientId, amount } of used) {
+    const item = pantry.get(ingredientId)
+    if (item) item.amount += amount
+    else pantry.set(ingredientId, { ingredientId, amount, updated: date })
+  }
+}

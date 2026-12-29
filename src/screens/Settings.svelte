@@ -124,8 +124,6 @@
 
   <section>
     <h2>Toit</h2>
-    <NumberField label="Päeva eesmärk" unit="kcal" value={s.kcalTarget} min={1000} max={9999}
-      onsave={(v) => v !== null && save({ kcalTarget: v })} />
     <NumberField label="Õhtusöök vähemalt" unit="kcal" value={s.minDinnerKcal} min={100} max={3000}
       onsave={(v) => v !== null && save({ minDinnerKcal: v })} />
     <NumberField label="Nädala eelarve" unit="€" optional money decimals={2} max={999}

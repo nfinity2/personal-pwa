@@ -46,7 +46,6 @@ export function buildQuestion(data: AdvisorData, today: string): string {
     // The name stays out: the answer does not need it.
     ...(profile.length ? [`Minust:\n${profile.join('\n')}`] : []),
     [
-      `Päeva eesmärk: ${s.kcalTarget} kcal`,
       `Õhtusöök: vähemalt ${s.minDinnerKcal} kcal, ${s.dinners} korda nädalas, ühele inimesele`,
       `Eelarve: ${s.budgetCents === null ? 'määramata' : formatCents(s.budgetCents)}`,
       `Pood: ${s.store === 'rimi' ? 'Rimi' : 'Coop'}`,
@@ -82,7 +81,7 @@ export function buildQuestion(data: AdvisorData, today: string): string {
       '1. Mida tasub sel nädalal osta ja mida mitte?',
       '2. Mis kapist tuleks kõigepealt ära süüa?',
       '3. Üks või kaks muudatust, mis teeksid menüü odavamaks või valgurikkamaks.',
-      '4. Mida võiks süüa hommikul ja koolis, et päeva eesmärk täis saaks?',
+      '4. Mida võiks süüa hommikul ja koolis?',
       'Kasuta ainult minu antud hindu. Kui hind puudub, ütle seda, ära paku ise hinda.',
     ].join('\n'),
   ].join('\n\n')

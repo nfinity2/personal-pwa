@@ -11,7 +11,7 @@
   import { live } from '../../lib/db/live'
   import type { Recipe } from '../../lib/db/schema'
   import { getSettings } from '../../lib/db/settings'
-  import { eatRecipe, undoEaten } from '../../lib/food'
+  import { eatRecipe } from '../../lib/food'
   import { addRecipeToList } from '../../lib/goods'
   import { levelOf, LEVELS, MEALS } from '../../lib/meals'
   import { attempt, setArchived } from '../../lib/recipes'
@@ -55,8 +55,8 @@
   let openId = $state<string | null>(null)
   let error = $state('')
   let notice = $state('')
-  /** The entry just added, so that it can be taken back here. */
-  let eaten = $state<string | null>(null)
+  /** Puts back what was just taken from the pantry. */
+  let eaten = $state.raw<(() => Promise<void>) | null>(null)
   let busy = $state(false)
 
   async function eat(recipe: Recipe) {
@@ -64,16 +64,16 @@
     busy = true
     error = await attempt(async () => {
       eaten = await eatRecipe(db, recipe.id)
-      notice = `Tänasesse lisatud ${recipe.kcal} kcal, ained kapist maha võetud.`
+      notice = eaten ? 'Ained on kapist maha võetud.' : 'Kapis neid aineid polnud, midagi ei muutunud.'
     })
     busy = false
   }
 
   async function takeBack() {
-    const id = eaten
-    if (!id) return
+    const undo = eaten
+    if (!undo) return
     eaten = null
-    error = await attempt(() => undoEaten(db, id))
+    error = await attempt(undo)
     notice = error ? '' : 'Tagasi võetud.'
   }
 

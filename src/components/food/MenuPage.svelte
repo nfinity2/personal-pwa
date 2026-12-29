@@ -56,6 +56,11 @@
     return !known || listed
   })
 
+  /** The recipes that need the fewest prices, so that the user knows where to start. */
+  const nearest = $derived(
+    [...(report?.missingPrices ?? [])].sort((a, b) => a.ingredientIds.length - b.ingredientIds.length).slice(0, 3),
+  )
+
   let error = $state('')
   let busy = $state(false)
   let confirming = $state(false)
@@ -160,9 +165,17 @@
 
   {#if result?.status === 'no-plan'}
     <p class="error" role="alert">
-      {plan ? 'Uut menüüd ei saanud koostada, praegune jäi alles.' : 'Menüüd ei saanud koostada.'}
-      Hindadega sobivaid retsepte on liiga vähe (vaja on vähemalt kahte erinevat).
+      {plan ? 'Uut menüüd ei saa veel koostada, praegune jäi alles.' : 'Menüüd ei saa veel koostada.'}
+      Vähemalt kahel õhtusöögil peavad olema kõigi ainete {storeName(data.settings.store)} hinnad.
     </p>
+    {#if nearest.length}
+      <p class="small">Kõige vähem hindu on puudu siin:</p>
+      <ul class="nearest small">
+        {#each nearest as m (m.recipeId)}
+          <li><strong>{recipes.get(m.recipeId)?.name}</strong>: {m.ingredientIds.map(name).join(', ')}</li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 
   {#if confirming}
@@ -235,10 +248,10 @@
     <RecipeView recipe={openRecipe} ingredients={data?.ingredients ?? []} />
     <button type="button" class={['btn', 'cook', { primary: open.used === null }]}
       onclick={() => toggle(open.date, open.used === null)}>
-      {open.used === null ? 'Tehtud ja söödud' : 'Võta tagasi'}
+      {open.used === null ? 'Märgi tehtuks' : 'Võta tagasi'}
     </button>
     <p class="muted small">
-      {open.used === null ? 'Ained võetakse kapist maha ja kalorid lähevad selle päeva alla.' : 'Tehtud. Tagasivõtmine paneb ained kappi tagasi ja võtab kalorid maha.'}
+      {open.used === null ? 'Ained võetakse kapist maha.' : 'Tehtud. Tagasivõtmine paneb ained kappi tagasi.'}
     </p>
     {#if open.used === null}
       <button type="button" class="btn" onclick={() => (swapping = true)}>Vaheta õhtusöök</button>
@@ -274,6 +287,7 @@
   dt { color: var(--muted); }
   .total { font: 600 34px/1 var(--display); }
   .shortfall { font-weight: 650; margin: 4px 0; }
+  .nearest { margin: 4px 0 0; padding-left: 20px; }
   .build { margin-top: 16px; }
   .cook { margin: 20px 0 8px; }
   .confirm { display: grid; gap: 10px; margin-top: 16px; padding: 18px; background: var(--surface); border-radius: var(--radius); }

@@ -14,9 +14,7 @@ All on neli vahekaarti: Täna, Trenn, Toit ja Pood. Seaded avanevad Täna-vaate 
 
 ### Täna
 
-- Kalorid: ketas näitab, kui palju päeva eesmärgist täis on. Kirjuta väljale „Lisa kcal“ näiteks 600 ja see liidetakse juurde.
-- Ülal on viimased seitse päeva. Puuduta päeva ja saad ka selle kaloreid lisada või parandada („Muuda päeva summat“). Näha on lõppenud päevade keskmine.
-- Õhtusöök: tänane roog menüüst. „Tehtud ja söödud“ võtab ained kapist ja lisab kalorid, „Võta tagasi“ taastab mõlemad.
+- Õhtusöök: tänane roog menüüst. „Märgi tehtuks“ võtab ained kapist, „Võta tagasi“ paneb need tagasi.
 - Trenn: viimase trenni harjutused ja järgmine sinu enda trenn, mis on kõige kauem tegemata. „Alusta“ avab selle kohe.
 - Kaal: „Kaal täna“ ja seitsme päeva keskmine.
 - „Ava tunniplaan“. Kui linki pole, näed „Lisa tunniplaani link“.
@@ -52,14 +50,14 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - „Vaheta õhtusöök“ asendab ühe õhtu roa, näitab hinnavahet ja uuendab ostunimekirja.
 - Profiilis „Menüüst välja“ märgitud ainetega retsepte menüüsse ei panda.
 - Puuduva hinnaga retseptid jäävad välja. Rakendus näitab, mis hinnad puudu on.
-- „Tehtud ja söödud“ võtab ained kapist maha ja lisab kalorid selle päeva alla. „Võta tagasi“ taastab mõlemad.
+- „Märgi tehtuks“ võtab ained kapist maha. „Võta tagasi“ paneb need tagasi.
 - Lehe lõpus on „Nädala nõuandja“.
 
 **Retseptid**
 
 - Jaotus toidukorra järgi (Hommik, Õhtu, Vahepala) ja kalorite järgi: alla 500, 500–899 ja vähemalt 900 kcal.
 - Otsing leiab retsepti nime või koostisainete järgi, näiteks `muna juust`.
-- „Sõin selle“ lisab kalorid tänasesse ja võtab ained kapist. „Võta tagasi“ taastab mõlemad.
+- „Sõin selle“ võtab ained kapist. „Võta tagasi“ paneb need tagasi.
 - „Lisa ained ostunimekirja“ lisab retsepti puuduvad ained. Menüü õhtusöökideks mõeldud ained jäävad arvestusest välja.
 - Menüüsse lähevad ainult õhtusöögid, mis ületavad Seadetes määratud kalorite piiri.
 - Kaasas on 91 retsepti, mis valmivad pliidil, mikrolaineahjus või ilma kuumutamata. Kalorid ja valk on hinnangulised (≈).
@@ -90,7 +88,7 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 
 - Profiil: „Nimi“, „Sünniaasta“, „Pikkus“, „Kaal täna“, „Kaalu eesmärk“, „Allergiad ja mida ma ei söö“, „Menüüst välja“.
 - Välimus: „Põhivärv“, „Tausta värv“, taustapilt ja „Pildi tumedus“. „Taasta algne välimus“ võtab muudatused tagasi.
-- Toit: „Päeva eesmärk“, „Õhtusöök vähemalt“, „Nädala eelarve“, „Pood“, „Õhtusööke nädalas“, „Kohvipiim nimekirja“ ja „Kohvipiima nädalas“.
+- Toit: „Õhtusöök vähemalt“, „Nädala eelarve“, „Pood“, „Õhtusööke nädalas“, „Kohvipiim nimekirja“ ja „Kohvipiima nädalas“.
 - Kool: „Tunniplaani link“ (peab algama `https://`).
 - Andmed: „Tee varukoopia“ ja „Taasta varukoopiast“.
 
@@ -159,7 +157,7 @@ Rakenduse enda failid ja uuendused tulevad GitHub Pagesist.
 - Menüü vaatab ainult retsepti koostisaineid. Jälgi ja maitseaineid see ei kontrolli: allergia korral loe pakendit.
 - Apple Healthiga ühendust pole.
 - Tunniplaan on ainult link. Rakendus tunde ei loe.
-- Kalorid lisad ise või retsepti alt. Muu toidu andmebaasi pole.
+- Päevas söödud kaloreid rakendus ei loe.
 - Tšekilt lugemist pole veel päris tšekiga proovitud.
 
 ## Arendajale
