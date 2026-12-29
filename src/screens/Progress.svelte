@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte'
   import LineChart from '../components/LineChart.svelte'
+  import Segmented from '../components/Segmented.svelte'
   import { formatShortDate } from '../lib/dates'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
@@ -22,6 +23,9 @@
   let chosen = $state('')
   const exercise = $derived(done.find((e) => e.id === chosen) ?? done[0])
   const progress = $derived(exercise && $data ? exerciseProgress($data.logs, exercise.id, $today) : null)
+  let view = $state<'max' | 'top'>('max')
+  /** Reps count too in the estimate, so 60 × 9 is above 60 × 6. */
+  const estimated = $derived(view === 'max' && progress !== null && progress.estimates.length > 1)
   const stalled = $derived(progress ? stalledFor(progress, $today) : 0)
   const others = $derived(done.filter((e) => {
     const p = e.id !== exercise?.id && exerciseProgress($data!.logs, e.id, $today)
@@ -69,9 +73,18 @@
         <p class="muted small">Paigal ka: {others.map((e) => e.name).join(', ')}.</p>
       {/if}
       {#if progress.points.length > 1}
-        {#key exercise.id}<LineChart label={exercise.name} unit={progress.unit} points={progress.points} />{/key}
-        <p class="muted small">{progress.unit === 'kg' ? 'Iga trenni raskeim seeria.' : 'Iga trenni pikim seeria.'}</p>
-        {@render table(progress.points, progress.unit)}
+        {#if progress.estimates.length > 1}
+          <Segmented label="Graafik" value={view} onselect={(v) => (view = v)}
+            options={[{ value: 'max', label: 'Jõud' }, { value: 'top', label: 'Kilod' }]} />
+        {/if}
+        {const points = $derived(estimated ? progress.estimates : progress.points)}
+        {#key `${exercise.id}${estimated}`}<LineChart label={exercise.name} unit={progress.unit} {points} />{/key}
+        <p class="muted small">
+          {estimated
+            ? 'Hinnang, kui palju tõstaksid ühe korra. Arvutatud raskusest ja kordustest (kuni 12).'
+            : progress.unit === 'kg' ? 'Iga trenni raskeim seeria.' : 'Iga trenni pikim seeria.'}
+        </p>
+        {@render table(points, progress.unit)}
       {:else}
         <p class="muted">Graafik tekib, kui oled seda harjutust teinud kahel päeval.</p>
       {/if}
@@ -95,7 +108,7 @@
 <style>
   header { display: flex; align-items: center; gap: 4px; margin: 0 0 20px -14px; }
   header a { display: grid; place-items: center; width: 48px; height: 48px; color: var(--text); }
-  section + section { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
+  section + section { margin-top: 32px; }
   h2 { margin-bottom: 10px; }
   select {
     width: 100%;
@@ -107,7 +120,7 @@
     border: 1px solid var(--line);
     border-radius: 10px;
   }
-  .best { margin-top: 12px; font-weight: 600; }
+  .best { margin-top: 16px; font: 600 26px/1.2 var(--display); }
   .best + p { margin-top: 8px; }
   summary { display: flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; cursor: pointer; }
   table { width: 100%; border-collapse: collapse; }

@@ -44,7 +44,7 @@
 {/if}
 
 <style>
-  section { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
+  section { margin-top: 12px; padding: 20px; background: var(--surface); border-radius: 20px; }
   h2 { margin-bottom: 6px; }
   .actions { display: flex; gap: 10px; margin: 14px 0 8px; }
   .btn { padding: 0 8px; }

@@ -8,6 +8,7 @@
   import type { PlannerResult } from '../../lib/planner/planner'
   import { attempt, planReport, storeName, today } from '../../lib/recipes'
   import Sheet from '../Sheet.svelte'
+  import DishArt from './DishArt.svelte'
   import Advisor from './Advisor.svelte'
   import SwapDinner from './SwapDinner.svelte'
   import RecipeView from './RecipeView.svelte'
@@ -85,30 +86,35 @@
   async function toggle(date: string, cooked: boolean) {
     if (!plan) return
     const weekStart = plan.weekStart
+    // What the menu took from the pantry is out of date from here on.
+    result = null
     error = await attempt(() => setCooked(db, weekStart, date, cooked))
   }
 </script>
 
 {#if data && report}
   {#if plan}
-    <ul class="rows">
+    <ul class="dinners">
       {#each plan.dinners as dinner (dinner.date)}
         {const recipe = $derived(recipes.get(dinner.recipeId))}
         {const done = $derived(dinner.used !== null)}
         <li class={['dinner', { done }]}>
           <button type="button" class="open" onclick={() => (openDate = dinner.date)}>
+            {#if recipe}<span class="art"><DishArt {recipe} /></span>{/if}
+            <span class="text">
             <span class={['small', dinner.date === $today ? 'today' : 'muted']}>
               {dinner.date === $today ? 'Täna, ' : ''}{formatWeekday(dinner.date)}, {formatShortDate(dinner.date)}{done ? ' · tehtud' : ''}
             </span>
             <span class="dish">{recipe?.name ?? 'Kustutatud retsept'}</span>
             {#if recipe}
               <span class="muted small">
-                {recipe.kcal}&nbsp;kcal · {recipe.protein}&nbsp;g valku{recipe.estimated ? ' (hinnanguline)' : ''} · {recipe.minutes}&nbsp;min
+                {recipe.estimated ? '≈ ' : ''}{recipe.kcal}&nbsp;kcal, {recipe.protein}&nbsp;g valku, {recipe.minutes}&nbsp;min
               </span>
             {/if}
             {#if !done && avoidedIn(dinner.recipeId)}
               <span class="error small">Sisaldab: {avoidedIn(dinner.recipeId)}</span>
             {/if}
+            </span>
           </button>
           <button type="button" class="check" aria-pressed={done}
             aria-label="Tehtud: {recipe?.name}, {formatWeekday(dinner.date)}"
@@ -181,8 +187,12 @@
     <section>
       {#if missingIds.length}
         <h2>Puuduvad hinnad ({storeName(data.settings.store)})</h2>
-        <p>{missingIds.map(name).join(', ')}</p>
+        <p>Menüüs saavad olla ainult retseptid, mille kõigil ainetel on hind. Praegu puudub {missingIds.length}.</p>
         <a class="link" href="#/toit/hinnad">Lisa puuduvad hinnad</a>
+        <details>
+          <summary>Näita puuduvaid hindu</summary>
+          <p>{missingIds.map(name).join(', ')}</p>
+        </details>
         <details>
           <summary>Välja jäävad retseptid: {report.missingPrices.length}</summary>
           <ul>
@@ -202,10 +212,10 @@
         </p>
       {/if}
       {#if report.belowMinKcal.length}
-        <p class="small">
-          Alla {data.settings.minDinnerKcal} kcal ei võeta menüüsse (piir on Seadetes):
-          {report.belowMinKcal.map((id) => recipes.get(id)?.name).join(', ')}.
-        </p>
+        <details>
+          <summary>Alla {data.settings.minDinnerKcal} kcal ei võeta menüüsse: {report.belowMinKcal.length}</summary>
+          <p>{report.belowMinKcal.map((id) => recipes.get(id)?.name).join(', ')}. Piiri saad muuta Seadetes.</p>
+        </details>
       {/if}
       {#if milkUnpriced && !plan}
         <p class="small">Kohvipiimal pole hinda, seega see ei lähe kogusummasse.</p>
@@ -219,16 +229,16 @@
 {#if open && openRecipe}
   <Sheet title={openRecipe.name} onclose={close}>
     {#if swapping && plan}
-      <SwapDinner weekStart={plan.weekStart} date={open.date} {recipes} onswapped={close} />
+      <SwapDinner weekStart={plan.weekStart} date={open.date} {recipes} onswapped={() => { result = null; close() }} />
       <button type="button" class="btn" onclick={() => (swapping = false)}>Tagasi</button>
     {:else}
     <RecipeView recipe={openRecipe} ingredients={data?.ingredients ?? []} />
     <button type="button" class={['btn', 'cook', { primary: open.used === null }]}
       onclick={() => toggle(open.date, open.used === null)}>
-      {open.used === null ? 'Märgi tehtuks' : 'Võta tagasi'}
+      {open.used === null ? 'Tehtud ja söödud' : 'Võta tagasi'}
     </button>
     <p class="muted small">
-      {open.used === null ? 'Ained võetakse kapist maha.' : 'Tehtud. Tagasivõtmine paneb ained kappi tagasi.'}
+      {open.used === null ? 'Ained võetakse kapist maha ja kalorid lähevad selle päeva alla.' : 'Tehtud. Tagasivõtmine paneb ained kappi tagasi ja võtab kalorid maha.'}
     </p>
     {#if open.used === null}
       <button type="button" class="btn" onclick={() => (swapping = true)}>Vaheta õhtusöök</button>
@@ -239,9 +249,13 @@
 {/if}
 
 <style>
-  .dinner { display: flex; align-items: center; gap: 8px; }
-  .open { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 12px 0; text-align: left; }
-  .dish { font-size: 19px; font-weight: 650; line-height: 1.3; }
+  .dinners { list-style: none; padding: 0; display: grid; gap: 8px; }
+  .dinner { display: flex; align-items: center; gap: 8px; padding-right: 12px; background: var(--surface); border-radius: 20px; }
+  .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 12px; text-align: left; }
+  .art { flex: none; width: 76px; }
+  .text { min-width: 0; display: grid; gap: 2px; }
+  .dish { font-size: 18px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+  .done .art { opacity: 0.45; }
   .done .dish { color: var(--muted); }
   .today { color: var(--accent); }
   .check {
@@ -258,12 +272,12 @@
   dl { margin: 16px 0 8px; }
   dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; }
   dt { color: var(--muted); }
-  .total { font-size: 24px; font-weight: 700; }
+  .total { font: 600 34px/1 var(--display); }
   .shortfall { font-weight: 650; margin: 4px 0; }
   .build { margin-top: 16px; }
   .cook { margin: 20px 0 8px; }
   .confirm { display: grid; gap: 10px; margin-top: 16px; padding: 18px; background: var(--surface); border-radius: var(--radius); }
-  section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); display: grid; justify-items: start; gap: 8px; }
+  section { margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 20px; display: grid; justify-items: start; gap: 8px; }
   summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
   details { justify-self: stretch; }
   details ul { list-style: none; padding: 0; }

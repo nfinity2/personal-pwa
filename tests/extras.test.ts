@@ -169,7 +169,7 @@ describe('meals', () => {
     expect([499, 500, 899, 900].map(levelOf)).toEqual(['low', 'medium', 'medium', 'high'])
   })
 
-  const isNew = new Set(['kaerahelbed', 'rukkileib', 'kohupiim', 'jogurt', 'banaan', 'oun', 'pahklivoi'])
+  const isNew = new Set(['seafilee', 'viinerid', 'sink', 'raim', 'seened', 'paprika', 'kurk', 'mais', 'nuudlid', 'kuskuss', 'manna', 'kodujuust', 'keefir', 'voi', 'moos', 'kakao', 'kaerahelbed', 'rukkileib', 'kohupiim', 'jogurt', 'banaan', 'oun', 'pahklivoi'])
   const oldFood = () => {
     const s = seedRows() as Record<string, any[]>
     return {
@@ -181,7 +181,7 @@ describe('meals', () => {
     }
   }
   const expectUpgraded = async () => {
-    expect(await db.recipes.count()).toBe(26)
+    expect(await db.recipes.count()).toBe(91)
     expect(await db.recipes.get('kanapasta')).toMatchObject({ name: 'Minu pasta', meal: 'dinner' })
     expect((await db.packages.get('rimi-riis'))!.priceCents).toBe(150)
     expect((await db.recipes.get('jogurt-oun'))!.ingredients.map((a) => a.ingredientId)).toEqual(['jogurt', 'mine'])

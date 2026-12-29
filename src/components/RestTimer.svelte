@@ -92,7 +92,7 @@
   }
   .time { flex: 1; max-width: 340px; display: grid; }
   .caption { font-size: 14px; color: var(--muted); line-height: 1.2; }
-  .clock { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .clock { font: 600 44px/1 var(--display); }
   button {
     min-width: 76px;
     min-height: 52px;

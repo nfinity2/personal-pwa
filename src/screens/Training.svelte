@@ -6,10 +6,12 @@
   import ExerciseEditor from '../components/training/ExerciseEditor.svelte'
   import ImportWorkout from '../components/training/ImportWorkout.svelte'
   import SaveDay from '../components/training/SaveDay.svelte'
+  import Plate from '../components/Plate.svelte'
   import { localDate } from '../lib/dates'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import type { SetLog, TrainingDay } from '../lib/db/schema'
+  import { nextWorkout } from '../lib/progress'
   import { readStarted, takeFocus, withOpened, writeStarted, type Started } from '../lib/started'
   import { exercisesOf, knownExercises, type Entry } from '../lib/training'
 
@@ -39,6 +41,9 @@
 
   /** A workout whose exercises are all hidden has nothing to open. */
   const days = $derived(($data?.days ?? []).filter((d) => exercisesOf(d, $data!.exercises).length))
+
+  /** The workout that has waited longest is marked. */
+  const next = $derived($data ? nextWorkout($data.days, $data.logs, today)?.id : null)
 
   function setOpen(items: Record<string, Started>) {
     started = { date: today, items }
@@ -110,12 +115,23 @@
 </header>
 
 {#if $data}
-  {#if $data.logs.length}<a class="progress" href="#/trenn/areng">Vaata arengut</a>{/if}
+  {#if $data.logs.length}
+    <div class="links">
+      <a class="btn" href="#/trenn/areng">Vaata arengut</a>
+      <a class="btn" href="#/trenn/ajalugu">Ajalugu</a>
+    </div>
+  {/if}
   {#if days.length}
     <h2>Minu trennid</h2>
     <div class="days">
       {#each days as day (day.id)}
-        <button type="button" class="btn" onclick={() => startDay(day)}>{day.name}</button>
+        <button type="button" aria-label={day.name} onclick={() => startDay(day)}>
+          <span class="disc" aria-hidden="true"><Plate share={next === day.id ? 1 : 0} small>{day.name.charAt(0).toLocaleUpperCase('et')}</Plate></span>
+          <span class="what">
+            <span class="name">{day.name}</span>
+            <span class="muted small">{exercisesOf(day, $data.exercises).map((e) => e.name).join(', ')}</span>
+          </span>
+        </button>
       {/each}
     </div>
     <h2>Lisa harjutus</h2>
@@ -144,10 +160,16 @@
 <style>
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
   header button { min-height: 48px; color: var(--accent); font-weight: 600; }
-  h2 { margin: 18px 0 8px; }
-  .progress { display: inline-flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; text-decoration: none; }
-  .days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .days .btn { padding: 8px; overflow-wrap: anywhere; }
+  h2 { margin: 24px 0 8px; }
+  .links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .links .btn { padding: 0 8px; }
+  .days { display: grid; gap: 8px; }
+  .days button { display: flex; align-items: center; gap: 16px; padding: 12px 16px; text-align: left; background: var(--surface); border-radius: 20px; }
+  .days button:active { background: var(--raised); }
+  .disc { flex: none; width: 52px; font: 600 24px/1 var(--display); }
+  .what { min-width: 0; display: grid; }
+  .what .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font: 600 24px/1.2 var(--display); overflow-wrap: anywhere; }
   .block { scroll-margin-top: env(safe-area-inset-top); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

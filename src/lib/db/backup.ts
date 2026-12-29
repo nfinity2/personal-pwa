@@ -1,5 +1,5 @@
 import type { AppDb } from './db'
-import { addMeals } from './meals'
+import { addRecipes } from './meals'
 import { convertDays, withoutUnusedSeeds } from './oldExercises'
 import { SCHEMA_VERSION, TABLES, type Row } from './schema'
 
@@ -32,12 +32,16 @@ const BACKUP_MIGRATIONS: Record<number, (tables: Backup['tables']) => Backup['ta
     return { ...tables, exercises: kept, ...(trainingDays && { trainingDays: convertDays(trainingDays, kept) }) }
   },
   // Version 5 gave recipes a meal and added new ones.
-  4: (tables) => {
-    const { ingredients, packages, recipes } = tables
-    // Version 1 had no food; a broken file goes on to validation as it is.
-    if (![ingredients, packages, recipes].every((t) => Array.isArray(t) && t.every(isRecord))) return tables
-    return { ...tables, ...addMeals({ ingredients: ingredients!, packages: packages!, recipes: recipes! }) }
-  },
+  4: (tables) => withRecipes(tables, 5),
+  // Version 6 added many more recipes.
+  5: (tables) => withRecipes(tables, 6),
+}
+
+function withRecipes(tables: Backup['tables'], version: 5 | 6): Backup['tables'] {
+  const { ingredients, packages, recipes } = tables
+  // Version 1 had no food; a broken file goes on to validation as it is.
+  if (![ingredients, packages, recipes].every((t) => Array.isArray(t) && t.every(isRecord))) return tables
+  return { ...tables, ...addRecipes({ ingredients: ingredients!, packages: packages!, recipes: recipes! }, version) }
 }
 
 const isRecord = (v: unknown): v is Row =>

@@ -43,8 +43,17 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   in backups: iOS may close the app between sets.
 - `progress.ts` holds the chart data, the next workout (the named one that has
   waited longest) and the rule for the backup reminder.
+- `isRecord` and the "Jõud" chart share one estimate (Epley, up to 12 reps).
+- `History.svelte` edits past days with `ExerciseBlock` and `past` (no rest timer).
 - A shared workout (`shareWorkout.ts`) is plain text with names and sets, never results.
 - To-dos were removed from the UI; the `todos` table stays for old backups.
+
+## Eating
+- `dayLogs` holds one kcal total per day, which the user may overwrite. `eaten`
+  holds what was added by tapping, so that it can be taken back (`eating.ts`).
+- `setCooked` also adds the dinner's kcal, under the fixed id `dinner-<date>`, so a
+  dinner counts once. `eatRecipe` and `undoEaten` go through it for planned dinners.
+- `reservedAmounts` is food promised to open dinners; other recipes may not use it.
 
 ## Food flow
 - `createPlan` writes the plan and its shopping list; `finishShopping` moves
@@ -60,6 +69,8 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - `avoidIngredients` keeps recipes out of the menu; `avoid` is free text for the advisor.
 - Every recipe has a `meal`; only dinners are planned. Calorie groups (`meals.ts`)
   are worked out from kcal, never stored.
+- New seed recipes for existing users: `ADDED` in `db/meals.ts` by schema version.
+  Their kcal and protein are calculated from the ingredients, never guessed.
 - Coffee milk is the ingredient `piim`, settled when a later week is planned.
 
 ## Timetable
@@ -70,7 +81,11 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 ## UI
 - Dark only. Tokens in `src/app.css`; one accent, reflector yellow by default.
   The user may pick the accent, a dark background and a photo; `theme.ts` corrects
-  colours that would make text unreadable. Never hard-code a colour.
+  colours that would make text unreadable. Never hard-code a colour; only the food
+  in `dish.ts` and its plate have their own.
+- Big numbers and headings use `--display` (Barlow Condensed, bundled). The weight
+  plate (`Plate.svelte`) is the signature; `DishArt` draws recipes from ingredients.
+- Sections sit on `--surface` cards; fields on a card use `--bg`.
 - No gradients, glows or emoji. Touch targets at least 48 px, inputs at least
   16 px (iOS zooms otherwise). Main actions within thumb reach.
 - Accept both comma and dot as the decimal separator (`parseDecimal`).

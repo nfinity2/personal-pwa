@@ -6,10 +6,12 @@
   import { getSettings } from '../lib/db/settings'
   import { setCooked } from '../lib/food'
   import { backupDue } from '../lib/progress'
-  import { loadDinner, saveKcal } from '../lib/today'
+  import { loadDinner } from '../lib/today'
   import { openWorkout } from '../lib/started'
   import { loadLastWorkout, loadNextWorkout } from '../lib/training'
-  import NumberField from './NumberField.svelte'
+  import DishArt from './food/DishArt.svelte'
+  import Food from './today/Food.svelte'
+  import Weight from './today/Weight.svelte'
 
   // The parent remounts this component when the date changes.
   let { today }: { today: string } = $props()
@@ -30,10 +32,6 @@
       ? { never: lastBackupAt === null } : null
   })
   const settings = live(() => getSettings(db))
-  // Wrapped, so that "no entry yet" differs from "still loading".
-  const kcal = live(async () => ({ value: (await db.dayLogs.get(date))?.kcal ?? null }))
-
-  const left = $derived(($settings?.kcalTarget ?? 0) - ($kcal?.value ?? 0))
 
   let error = $state('')
 
@@ -57,79 +55,82 @@
   </div>
 {/if}
 
-<section>
-  <h2>Kool</h2>
-  {#if $settings}
-    {#if $settings.timetableUrl}
-      <a class="btn timetable" href={$settings.timetableUrl} target="_blank" rel="noopener noreferrer">Ava tunniplaan</a>
-    {:else}
-      <a class="link" href="#/seaded">Lisa tunniplaani link</a>
-    {/if}
-  {/if}
-</section>
+<Food {today} />
 
-<section>
+<section class="card">
   <h2>Õhtusöök</h2>
   {#if $dinner}
-    <p>{$dinner.recipe?.name ?? 'Retsept puudub'}{$dinner.dinner.used ? ' – valmistatud' : ''}</p>
-    {#if $dinner.recipe}
-      <p class="muted small">
-        {$dinner.recipe.minutes} min, {$dinner.recipe.kcal} kcal, {$dinner.recipe.protein} g valku{$dinner.recipe.estimated ? ' (hinnanguline)' : ''}
-      </p>
-    {/if}
+    <div class="dinner">
+      {#if $dinner.recipe}<div class="art"><DishArt recipe={$dinner.recipe} /></div>{/if}
+      <div>
+        <p class="title">{$dinner.recipe?.name ?? 'Retsept puudub'}</p>
+        {#if $dinner.recipe}
+          <p class="muted small">
+            {$dinner.recipe.estimated ? '≈ ' : ''}{$dinner.recipe.kcal} kcal, {$dinner.recipe.protein} g valku, {$dinner.recipe.minutes} min
+          </p>
+        {/if}
+      </div>
+    </div>
     <div class="pair">
-      <a class="btn" href="#/toit">Ava menüü</a>
-      <button class="btn" onclick={() => {
+      <button class={['btn', { primary: !$dinner.dinner.used }]} onclick={() => {
         const { weekStart, dinner: d } = $dinner!
         return run(() => setCooked(db, weekStart, date, !d.used))
       }}>
-        {$dinner.dinner.used ? 'Võta tagasi' : 'Märgi tehtuks'}
+        {$dinner.dinner.used ? 'Võta tagasi' : 'Tehtud ja söödud'}
       </button>
+      <a class="btn" href="#/toit">Menüü</a>
     </div>
   {:else if $dinner === null}
     <p class="muted">Tänaseks pole õhtusööki plaanitud.</p>
-    <a class="link" href="#/toit">Ava menüü</a>
+    <div class="pair"><a class="btn" href="#/toit">Ava menüü</a><a class="btn" href="#/toit/retseptid">Retseptid</a></div>
   {/if}
 </section>
 
-<section>
+<section class="card">
   <h2>Trenn</h2>
   {#if $workout}
     {const last = $derived($workout.last)}
     {const next = $derived($workout.next)}
+    {#if next && last?.date !== today}
+      <p class="title">Järgmisena: {next.name}</p>
+      <p class="muted small">{next.exercises.map((e) => e.name).join(', ')}</p>
+    {/if}
     {#if last}
-      <p>{last.date === today ? 'Täna tehtud' : `Viimati ${formatShortDate(last.date)}`}</p>
-      <p class="muted small">{last.names.join(', ')}</p>
+      <p class={{ muted: next && last.date !== today, small: next && last.date !== today }}>
+        {last.date === today ? 'Täna tehtud' : `Viimati ${formatShortDate(last.date)}`}: {last.names.join(', ')}
+      </p>
     {:else}
       <p class="muted">Ühtegi trenni pole veel kirjas.</p>
     {/if}
-    {#if next && last?.date !== today}
-      <p class="next">Järgmisena: {next.name}</p>
-      <p class="muted small">{next.exercises.map((e) => e.name).join(', ')}</p>
-      <div class="pair">
-        <button type="button" class="btn" onclick={() => openWorkout(localDate(), next.exercises.map((e) => e.id))}>Alusta</button>
+    <div class="pair">
+      {#if next && last?.date !== today}
+        <button type="button" class="btn primary" onclick={() => openWorkout(localDate(), next.exercises.map((e) => e.id))}>Alusta</button>
         <a class="btn" href="#/trenn">Muu trenn</a>
-      </div>
-    {:else}
-      <div class="pair"><a class="btn" href="#/trenn">{last?.date === today ? 'Ava trenn' : 'Alusta trenni'}</a></div>
-    {/if}
+      {:else}
+        <a class="btn" href="#/trenn">{last?.date === today ? 'Ava trenn' : 'Alusta trenni'}</a>
+      {/if}
+    </div>
   {/if}
 </section>
 
-<section>
-  <h2>Kalorid</h2>
-  {#if $kcal && $settings}
-    <NumberField label="Täna söödud" unit="kcal" optional max={20000} value={$kcal.value}
-      onsave={(v) => run(() => saveKcal(db, date, v))} />
-    <p class="muted small">
-      Eesmärk {$settings.kcalTarget} kcal{$kcal.value === null ? '' : left > 0 ? `, puudu ${left} kcal` : ', täis'}.
-    </p>
-  {/if}
+<section class="card">
+  <Weight {today} />
 </section>
+
+{#if $settings}
+  {#if $settings.timetableUrl}
+    <a class="btn timetable" href={$settings.timetableUrl} target="_blank" rel="noopener noreferrer">Ava tunniplaan</a>
+  {:else}
+    <a class="link" href="#/seaded">Lisa tunniplaani link</a>
+  {/if}
+{/if}
 
 <style>
-  section + section { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
-  h2 { margin-bottom: 8px; }
+  .card { margin-top: 12px; }
+  h2 { margin-bottom: 12px; }
+  .title { font-size: 19px; font-weight: 600; line-height: 1.3; }
+  .dinner { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 16px; }
+  .art { margin: -4px 0 -4px -4px; }
   .link {
     display: inline-flex;
     align-items: center;
@@ -139,19 +140,18 @@
     font-weight: 600;
     text-decoration: none;
   }
-  .next { margin-top: 12px; }
   .remind {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 22px;
-    padding: 6px 14px;
+    margin-bottom: 16px;
+    padding: 8px 16px;
     background: var(--surface);
     border-radius: var(--radius);
   }
   .remind .link { flex: none; }
-  .pair { display: flex; gap: 10px; margin-top: 14px; }
-  .timetable { margin: 4px 0 10px; }
-  a.btn { color: var(--text); text-decoration: none; }
+  .pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 16px; }
+  .pair .btn { padding: 0 8px; }
+  .timetable { margin-top: 12px; }
 </style>

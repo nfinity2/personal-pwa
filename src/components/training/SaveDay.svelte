@@ -32,7 +32,7 @@
 </form>
 
 <style>
-  form { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+  form { margin-top: 24px; }
   div { display: flex; gap: 8px; margin: 8px 0; }
   input {
     flex: 1;

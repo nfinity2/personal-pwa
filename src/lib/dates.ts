@@ -31,5 +31,8 @@ const dayName = new Intl.DateTimeFormat('et-EE', { weekday: 'long' })
 
 /** "28. dets" */
 export const formatShortDate = (date: string): string => shortDate.format(parseDate(date))
+const dayMonth = new Intl.DateTimeFormat('et-EE', { day: 'numeric', month: 'long' })
+/** "28. detsember" */
+export const formatDayMonth = (date: string): string => dayMonth.format(parseDate(date))
 /** "esmaspäev" */
 export const formatWeekday = (date: string): string => dayName.format(parseDate(date))

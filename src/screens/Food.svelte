@@ -43,8 +43,7 @@
     display: flex;
     margin: 16px 0 20px;
     background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   nav a {
     flex: 1 1 auto;
@@ -52,14 +51,14 @@
     place-items: center;
     min-height: 48px;
     padding: 0 4px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     color: var(--muted);
     font-size: 15px;
     font-weight: 600;
     text-decoration: none;
     touch-action: manipulation;
   }
-  nav a[aria-current] { background: var(--raised); color: var(--accent); }
+  nav a[aria-current] { background: var(--raised); color: var(--text); }
 
   /* Controls shared by the food pages. :where keeps them easy to override. */
   :global(:where(.food) .box) {
@@ -85,7 +84,7 @@
     font-weight: 600;
     text-decoration: none;
   }
-  :global(:where(.food) .rows) { list-style: none; padding: 0; }
-  :global(:where(.food) .rows > li) { border-top: 1px solid var(--line); }
-  :global(:where(.food) .rows > li:last-child) { border-bottom: 1px solid var(--line); }
+  :global(:where(.food) .rows) { list-style: none; padding: 0 16px; background: var(--surface); border-radius: 20px; }
+  :global(:where(.food) .rows .box) { background: var(--bg); }
+  :global(:where(.food) .rows > li + li) { border-top: 1px solid var(--line); }
 </style>

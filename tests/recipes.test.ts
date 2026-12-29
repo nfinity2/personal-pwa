@@ -47,7 +47,7 @@ describe('recipes', () => {
       { ...good, name: ' ', ingredients: [rice] },
     ])
       await expect(saveRecipe(db, bad)).rejects.toThrow()
-    expect(await db.recipes.count()).toBe(26)
+    expect(await db.recipes.count()).toBe(91)
     await saveRecipe(db, { ...good, ingredients: [rice] })
     await expectValid()
   })
@@ -102,6 +102,6 @@ it('reports what is left out without a plan', async () => {
     packages: await db.packages.toArray(),
     pantry: await db.pantry.toArray(),
   })
-  expect(report.missingPrices).toHaveLength(12)
+  expect(report.missingPrices).toHaveLength(30)
   expect(report.unpricedCoffeeMilk).toEqual({ ingredientId: 'piim', amount: 1000 })
 })

@@ -33,7 +33,7 @@
     align-items: center;
     height: 50px;
     padding-right: 8px;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
   }
@@ -47,14 +47,13 @@
     border: 0;
     background: none;
     text-align: right;
-    font-size: 22px;
-    font-weight: 650;
+    font: 600 28px/1 var(--display);
   }
   input:focus-visible { outline: none; }
   .unit { min-width: 1.8em; color: var(--muted); font-size: 14px; }
   @media (max-width: 359px) {
     label { padding-right: 4px; }
-    input { padding: 0 4px 0 2px; font-size: 20px; }
+    input { padding: 0 4px 0 2px; font-size: 24px; }
     .unit { min-width: 1.6em; font-size: 13px; }
   }
 </style>

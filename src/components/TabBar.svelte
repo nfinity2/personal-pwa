@@ -15,7 +15,7 @@
 <nav aria-label="Põhimenüü">
   {#each tabs as tab (tab.id)}
     <a href="#/{tab.id}" aria-current={current === tab.id ? 'page' : undefined}>
-      <Icon name={tab.id} />
+      <span class="icon"><Icon name={tab.id} /></span>
       {tab.label}
     </a>
   {/each}
@@ -29,7 +29,6 @@
     justify-content: center;
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--surface);
-    border-top: 1px solid var(--line);
   }
   a {
     flex: 1;
@@ -47,6 +46,8 @@
     touch-action: manipulation;
     -webkit-touch-callout: none;
   }
-  a[aria-current] { color: var(--accent); }
+  .icon { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background-color 0.15s; }
+  a[aria-current] { color: var(--text); }
+  a[aria-current] .icon { background: var(--accent); color: var(--on-accent); }
   a:focus-visible { outline-offset: -4px; }
 </style>

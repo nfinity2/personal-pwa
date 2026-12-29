@@ -69,9 +69,9 @@
 </figure>
 
 <style>
-  figure { margin: 12px 0 8px; padding: 14px 10px 8px; background: var(--surface); border-radius: var(--radius); }
+  figure { margin: 12px 0 8px; padding: 16px 12px 8px; background: var(--surface); border-radius: 20px; }
   figcaption { display: flex; align-items: baseline; gap: 10px; padding: 0 6px 8px; }
-  strong { font-size: 22px; }
+  strong { font: 600 34px/1 var(--display); }
   div { height: 200px; overflow: hidden; }
   /* A sideways drag reads values; an up or down drag still scrolls the page. */
   svg { display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }

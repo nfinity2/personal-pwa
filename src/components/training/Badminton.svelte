@@ -111,14 +111,14 @@
 </section>
 
 <style>
-  section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+  section { margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 20px; }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
   input {
     width: 170px;
     min-width: 0;
     height: 48px;
     padding: 0 12px;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
     text-align: right;

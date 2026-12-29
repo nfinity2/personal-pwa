@@ -1,8 +1,10 @@
 import { addDays, daysBetween, localDate, weekday } from './dates'
 import type { AppDb } from './db/db'
-import type { Amount, Ingredient, PantryItem, ShoppingItem, Store, WeekPlan } from './db/schema'
+import type { Ingredient, PantryItem, ShoppingItem, Store, WeekPlan } from './db/schema'
 import { getSettings } from './db/settings'
+import { addEntry, dinnerEntryId, dropEntry } from './eating'
 import { newId } from './id'
+import { readPantry, savePantry, stock, take } from './pantry'
 import { planDinners, type PlannerResult } from './planner/planner'
 import { InputError } from './inputError'
 import { toPurchase } from './purchase'
@@ -229,7 +231,7 @@ export function finishShopping(db: AppDb, today = localDate()): Promise<void> {
 
 /** Marks a dinner cooked and takes its ingredients from the pantry, or undoes that. */
 export function setCooked(db: AppDb, weekStart: string, date: string, cooked: boolean): Promise<void> {
-  const tables = [db.plans, db.pantry, db.recipes, db.ingredients, db.shopping, db.purchases]
+  const tables = [db.plans, db.pantry, db.recipes, db.ingredients, db.shopping, db.purchases, db.eaten, db.dayLogs]
   return db.transaction('rw', tables, async () => {
     const plan = await db.plans.get(weekStart)
     const dinner = plan?.dinners.find((d) => d.date === date)
@@ -244,7 +246,13 @@ export function setCooked(db: AppDb, weekStart: string, date: string, cooked: bo
         .filter((a) => !always.has(a.ingredientId))
         .map((a) => take(pantry, a))
         .filter((a) => a.amount > 0)
+      if (recipe)
+        await addEntry(db, {
+          id: dinnerEntryId(date), date, name: recipe.name, kcal: recipe.kcal, protein: recipe.protein,
+          used: [], at: new Date().toISOString(),
+        })
     } else {
+      await dropEntry(db, dinnerEntryId(date))
       for (const { ingredientId, amount } of dinner.used ?? []) {
         const item = pantry.get(ingredientId)
         if (item) item.amount += amount
@@ -257,36 +265,73 @@ export function setCooked(db: AppDb, weekStart: string, date: string, cooked: bo
   })
 }
 
+/**
+ * Adds a recipe to the day's kcal and takes its ingredients from the pantry.
+ * When it is that day's planned dinner, the dinner is marked cooked instead.
+ * Returns the entry for `undoEaten`.
+ */
+export function eatRecipe(db: AppDb, recipeId: string, date = localDate()): Promise<string | null> {
+  const tables = [
+    db.plans, db.pantry, db.recipes, db.ingredients, db.shopping, db.purchases, db.eaten, db.dayLogs,
+  ]
+  return db.transaction('rw', tables, async () => {
+    const recipe = await db.recipes.get(recipeId)
+    if (!recipe) return null
+    const plan = await db.plans.get(mondayOf(date))
+    if (plan?.dinners.some((d) => d.date === date && d.recipeId === recipeId && !d.used)) {
+      await setCooked(db, plan.weekStart, date, true)
+      return dinnerEntryId(date)
+    }
+    const pantry = await readPantry(db)
+    const always = new Set((await db.ingredients.toArray()).filter((i) => i.always).map((i) => i.id))
+    const used = recipe.ingredients.filter((a) => !always.has(a.ingredientId))
+      .map((a) => take(pantry, a)).filter((a) => a.amount > 0)
+    await savePantry(db, pantry)
+    const id = newId()
+    await addEntry(db, {
+      id, date, name: recipe.name, kcal: recipe.kcal, protein: recipe.protein, used, at: new Date().toISOString(),
+    })
+    return id
+  })
+}
+
+/** Takes an entry off the day and puts back what it took from the pantry. A dinner is no longer cooked then. */
+export function undoEaten(db: AppDb, id: string): Promise<void> {
+  const tables = [
+    db.plans, db.pantry, db.recipes, db.ingredients, db.shopping, db.purchases, db.eaten, db.dayLogs,
+  ]
+  return db.transaction('rw', tables, async () => {
+    const date = (await db.eaten.get(id))?.date
+    const plan = date && id === dinnerEntryId(date) ? await db.plans.get(mondayOf(date)) : undefined
+    if (date && plan?.dinners.some((d) => d.date === date && d.used)) return setCooked(db, plan.weekStart, date, false)
+    const entry = await dropEntry(db, id)
+    if (!entry?.used.length) return
+    const pantry = await readPantry(db)
+    for (const { ingredientId, amount } of entry.used) {
+      const item = pantry.get(ingredientId)
+      if (item) item.amount += amount
+      else pantry.set(ingredientId, { ingredientId, amount, updated: entry.date })
+    }
+    await savePantry(db, pantry)
+  })
+}
+
+/** What open dinners and coffee will still take from the pantry and the list. */
+export async function reservedAmounts(db: AppDb, today = localDate()): Promise<Map<string, number>> {
+  const reserved = new Map<string, number>()
+  const add = (id: string, amount: number) => reserved.set(id, (reserved.get(id) ?? 0) + amount)
+  const plan = await loadPlan(db, today)
+  if (!plan) return reserved
+  // A dinner that was skipped on an earlier day no longer needs its food.
+  for (const d of plan.dinners.filter((d) => !d.used && d.date >= today))
+    for (const a of (await db.recipes.get(d.recipeId))?.ingredients ?? []) add(a.ingredientId, a.amount)
+  if (!plan.coffeeMilkSettled) add(COFFEE_MILK_ID, plan.coffeeMilkMl)
+  return reserved
+}
+
 /** Stores a price with today's date; null clears both. */
 export async function savePrice(
   db: AppDb, packageId: string, priceCents: number | null, today = localDate(),
 ): Promise<void> {
   await db.packages.update(packageId, { priceCents, priceDate: priceCents === null ? null : today })
-}
-
-// ---- Pantry helpers ----
-
-type Pantry = Map<string, PantryItem>
-
-const readPantry = async (db: AppDb): Promise<Pantry> =>
-  new Map((await db.pantry.toArray()).map((p) => [p.ingredientId, p]))
-
-function stock(pantry: Pantry, item: ShoppingItem, today: string): void {
-  if (!item.ingredientId || !item.size) return
-  const amount = (pantry.get(item.ingredientId)?.amount ?? 0) + item.size * item.count
-  pantry.set(item.ingredientId, { ingredientId: item.ingredientId, amount, updated: today })
-}
-
-/** Takes up to the wanted amount and returns what was actually taken. */
-function take(pantry: Pantry, { ingredientId, amount }: Amount): Amount {
-  const item = pantry.get(ingredientId)
-  const taken = Math.min(item?.amount ?? 0, amount)
-  if (item) item.amount -= taken
-  return { ingredientId, amount: taken }
-}
-
-async function savePantry(db: AppDb, pantry: Pantry): Promise<void> {
-  const rows = [...pantry.values()]
-  await db.pantry.bulkPut(rows.filter((p) => p.amount > 0))
-  await db.pantry.bulkDelete(rows.filter((p) => p.amount <= 0).map((p) => p.ingredientId))
 }

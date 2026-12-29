@@ -37,7 +37,7 @@ describe('plan to pantry', () => {
   it('changes nothing without prices and lists every missing recipe', async () => {
     const r = await createPlan(db, MON)
     expect(r.status).toBe('no-plan')
-    expect(r.missingPrices).toHaveLength(12)
+    expect(r.missingPrices).toHaveLength(30)
     expect(await db.plans.count()).toBe(0)
     expect(await db.shopping.count()).toBe(0)
   })

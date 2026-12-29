@@ -6,6 +6,8 @@
   import { formatCents } from '../../lib/numbers'
   import { attempt } from '../../lib/recipes'
 
+  import DishArt from './DishArt.svelte'
+
   interface Props {
     weekStart: string
     date: string
@@ -37,6 +39,7 @@
       {#each list as { recipeId, cents, planned } (recipeId)}
         <li>
           <button type="button" disabled={busy} onclick={() => choose(recipeId)}>
+            {#if recipes.get(recipeId)}<span class="art"><DishArt recipe={recipes.get(recipeId)!} /></span>{/if}
             <span class="what">
               {recipes.get(recipeId)?.name}
               {#if planned}<span class="muted small">juba menüüs</span>{/if}
@@ -58,6 +61,7 @@
   ul { list-style: none; padding: 0; margin-top: 8px; }
   li { border-top: 1px solid var(--line); }
   button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; text-align: left; }
-  .what { display: grid; font-weight: 600; }
+  .art { flex: none; width: 48px; }
+  .what { flex: 1; min-width: 0; display: grid; font-weight: 600; }
   button > :last-child { flex: none; }
 </style>

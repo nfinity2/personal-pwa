@@ -1,14 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { formatShortDate, localDate } from '../../lib/dates'
+  import { localDate } from '../../lib/dates'
   import { db } from '../../lib/db/db'
   import { live } from '../../lib/db/live'
   import type { Goal, Settings } from '../../lib/db/schema'
-  import { formatDecimal } from '../../lib/numbers'
-  import { weightTrend } from '../../lib/profile'
-  import { attempt } from '../../lib/recipes'
   import NumberField from '../NumberField.svelte'
   import Segmented from '../Segmented.svelte'
+  import Weight from '../today/Weight.svelte'
 
   interface Props {
     settings: Settings
@@ -22,7 +20,6 @@
     { value: 'lose', label: 'Alla' },
   ]
   const thisYear = new Date().getFullYear()
-  const weights = live(async () => weightTrend(await db.weights.toArray(), localDate()))
   /** Only what recipes use can change the menu. */
   const foods = live(async () => {
     const used = new Set((await db.recipes.toArray()).flatMap((r) => r.ingredients.map((a) => a.ingredientId)))
@@ -35,13 +32,6 @@
         ? settings.avoidIngredients.filter((other) => other !== id)
         : [...settings.avoidIngredients, id],
     })
-  let error = $state('')
-
-  // Clearing removes only today's entry, never the history.
-  async function saveWeight(kg: number | null) {
-    const date = localDate()
-    error = await attempt(() => (kg === null ? db.weights.delete(date) : db.weights.put({ date, kg })))
-  }
 </script>
 
 <h2>Profiil</h2>
@@ -52,19 +42,7 @@
   onsave={(birthYear) => void save({ birthYear })} />
 <NumberField label="Pikkus" unit="cm" optional min={100} max={250} value={settings.heightCm}
   onsave={(heightCm) => void save({ heightCm })} />
-{#if $weights}
-  <NumberField label="Kaal täna" unit="kg" optional decimals={1} min={30} max={300} value={$weights.today}
-    onsave={(kg) => void saveWeight(kg)} />
-  {#if $weights.last && $weights.today === null}
-    <p class="muted small">Viimati {formatDecimal($weights.last.kg, 1)} kg, {formatShortDate($weights.last.date)}.</p>
-  {/if}
-  {#if $weights.change !== null}
-    <p class="muted small">
-      Muutus alates {formatShortDate($weights.since!)}: {$weights.change > 0 ? '+' : $weights.change < 0 ? '−' : ''}{formatDecimal(Math.abs($weights.change), 1)} kg.
-    </p>
-  {/if}
-{/if}
-{#if error}<p class="error small" role="alert">{error}</p>{/if}
+<Weight today={localDate()} />
 <Segmented label="Kaalu eesmärk" options={goals} value={settings.goal} onselect={(goal) => void save({ goal })} />
 <label class="text" for="profile-avoid">Allergiad ja mida ma ei söö</label>
 <input id="profile-avoid" class="box" type="text" autocomplete="off" maxlength="200" value={untrack(() => settings.avoid)}

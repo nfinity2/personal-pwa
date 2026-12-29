@@ -10,9 +10,11 @@
     today: string
     /** Exercises done before, latest first. */
     known: KnownExercise[]
+    /** For a past day: nothing to start, only to write down. */
+    past?: boolean
     onadded: (exerciseId: string, entry: Entry, done: boolean) => void
   }
-  let { today, known, onadded }: Props = $props()
+  let { today, known, past = false, onadded }: Props = $props()
 
   const SHOWN = 6
   const empty = { name: '', sets: '2', reps: '', weight: '' }
@@ -61,7 +63,7 @@
   }
 </script>
 
-<form onsubmit={(e) => { e.preventDefault(); void add(false) }}>
+<form onsubmit={(e) => { e.preventDefault(); void add(past) }}>
   {#if known.length}
     <p class="muted small">Varem tehtud. Puuduta ja numbrid tulevad ette.</p>
     <div class="known">
@@ -88,13 +90,17 @@
   </div>
   <p class="error small" role="alert">{message}</p>
   <div class="actions">
-    <button type="submit" class="btn primary" disabled={busy}>Alusta</button>
-    <button type="button" class="btn" disabled={busy} onclick={() => add(true)}>Juba tehtud</button>
+    {#if past}
+      <button type="submit" class="btn primary" disabled={busy}>Lisa sellele päevale</button>
+    {:else}
+      <button type="submit" class="btn primary" disabled={busy}>Alusta</button>
+      <button type="button" class="btn" disabled={busy} onclick={() => add(true)}>Juba tehtud</button>
+    {/if}
   </div>
-  <p class="muted small">
+  {#if !past}<p class="muted small">
     „Alusta“ laseb seeriad ükshaaval salvestada ja mõõdab puhkust. „Juba tehtud“ salvestab kõik korraga.
     Ilma raskuseta jäta kaal tühjaks.
-  </p>
+  </p>{/if}
 </form>
 
 <style>
@@ -125,6 +131,6 @@
     border-radius: 10px;
   }
   .error { min-height: 22px; }
-  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 6px 0 10px; }
+  .actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 12px; }
   .btn { padding: 0 8px; }
 </style>

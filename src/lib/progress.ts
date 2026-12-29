@@ -12,10 +12,16 @@ export interface Progress {
   /** The best set of each session, oldest first. */
   points: Point[]
   best: SetLog
+  /** Estimated one-rep maximum per session; empty without weights. */
+  estimates: Point[]
 }
 
 /** Heavier is better, then more reps. */
 const better = (a: SetLog, b: SetLog) => a.weightKg - b.weightKg || a.reps - b.reps
+
+/** One-rep maximum by Epley's formula. Zero without a weight or with more than 12 reps, where it guesses too high. */
+const estimate = ({ weightKg, reps }: SetLog): number =>
+  reps > 12 ? 0 : reps === 1 ? weightKg : weightKg * (1 + reps / 30)
 
 export function exerciseProgress(logs: readonly SetLog[], exerciseId: string, today: string): Progress | null {
   const own = logs.filter((l) => l.exerciseId === exerciseId && l.date <= today)
@@ -31,7 +37,42 @@ export function exerciseProgress(logs: readonly SetLog[], exerciseId: string, to
     if (better(l, best) > 0) best = l
   }
   const points = [...top].map(([date, l]) => ({ date, value: unit === 'kg' ? l.weightKg : l.reps }))
-  return { unit, points, best }
+  const max = new Map<string, number>()
+  for (const l of own) if (estimate(l)) max.set(l.date, Math.max(max.get(l.date) ?? 0, estimate(l)))
+  const estimates = [...max].map(([date, value]) => ({ date, value: Math.round(value * 2) / 2 }))
+  return { unit, points, best, estimates }
+}
+
+/**
+ * A record is more weight than ever, more reps with the heaviest weight, or a
+ * higher estimated maximum. The first session has nothing to beat.
+ */
+export function isRecord(set: SetLog, logs: readonly SetLog[]): boolean {
+  const before = logs.filter((l) => l.exerciseId === set.exerciseId && l.id !== set.id &&
+    (l.date < set.date || (l.date === set.date && l.setIndex < set.setIndex)))
+  if (!before.some((l) => l.date < set.date)) return false
+  const top = Math.max(...before.map((l) => l.weightKg))
+  if (set.weightKg > top) return true
+  if (set.weightKg === top && before.every((l) => l.weightKg < top || l.reps < set.reps)) return true
+  return estimate(set) > Math.max(...before.map(estimate))
+}
+
+export interface PastDay {
+  date: string
+  exerciseIds: string[]
+  sets: number
+}
+
+/** Training days, latest first, with exercises in the order they were done. */
+export function history(logs: readonly SetLog[]): PastDay[] {
+  const days = new Map<string, PastDay>()
+  for (const l of [...logs].sort((a, b) => b.date.localeCompare(a.date) || a.at.localeCompare(b.at) || a.setIndex - b.setIndex)) {
+    const day = days.get(l.date) ?? { date: l.date, exerciseIds: [], sets: 0 }
+    if (!day.exerciseIds.includes(l.exerciseId)) day.exerciseIds.push(l.exerciseId)
+    day.sets++
+    days.set(l.date, day)
+  }
+  return [...days.values()]
 }
 
 /** Workouts since the best result, when it has stood for a month of regular training; otherwise 0. */

@@ -8,6 +8,7 @@
   import { route, subpath } from './lib/router'
   import { requestPersistence } from './lib/storage'
   import Food from './screens/Food.svelte'
+  import History from './screens/History.svelte'
   import Progress from './screens/Progress.svelte'
   import Spending from './screens/Spending.svelte'
   import Settings from './screens/Settings.svelte'
@@ -23,12 +24,16 @@
 
 <main>
   {#await opened then}
+    {#key `${$route}/${$route === 'toit' ? '' : ($subpath[0] ?? '')}`}
+    <div class="page">
     {#if $route === 'tana'}
       <Today />
     {:else if $route === 'seaded'}
       <Settings />
     {:else if $route === 'trenn' && $subpath[0] === 'areng'}
       <Progress />
+    {:else if $route === 'trenn' && $subpath[0] === 'ajalugu'}
+      <History date={$subpath[1]} />
     {:else if $route === 'trenn'}
       <Training />
     {:else if $route === 'toit'}
@@ -38,6 +43,8 @@
     {:else}
       <Shopping />
     {/if}
+    </div>
+    {/key}
   {:catch}
     <h1>Andmeid ei saa avada</h1>
     <p class="soon">Sulge rakendus täielikult ja ava uuesti. Privaatses aknas andmeid salvestada ei saa.</p>

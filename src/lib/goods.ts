@@ -3,6 +3,7 @@ import type { AppDb } from './db/db'
 import type { Ingredient, Package, Store, Unit } from './db/schema'
 import { getSettings } from './db/settings'
 import { localDate } from './dates'
+import { reservedAmounts } from './food'
 import { newId } from './id'
 import { parseDecimal } from './numbers'
 import { addManualItem, InputError, parsePrice, setPantryAmount } from './recipes'
@@ -148,19 +149,22 @@ export function addOwnItem(db: AppDb, text: string, price: string, toPantry: boo
 
 /** Adds what the recipe still needs, in whole packages. Returns the names of the goods added. */
 export function addRecipeToList(db: AppDb, recipeId: string): Promise<string[]> {
-  const tables = [db.shopping, db.recipes, db.ingredients, db.packages, db.pantry, db.settings]
+  const tables = [db.shopping, db.recipes, db.ingredients, db.packages, db.pantry, db.settings, db.plans]
   return db.transaction('rw', tables, async () => {
     const { store } = await getSettings(db)
     const recipe = await db.recipes.get(recipeId)
     const items = await db.shopping.toArray()
     let order = items.reduce((max, i) => Math.max(max, i.order + 1), 0)
+    const reserved = await reservedAmounts(db)
     const added: string[] = []
     for (const { ingredientId, amount } of recipe?.ingredients ?? []) {
       const ingredient = await db.ingredients.get(ingredientId)
       if (!ingredient || ingredient.always) continue
       const listed = items.filter((i) => i.ingredientId === ingredientId)
         .reduce((sum, i) => sum + (i.size ?? 0) * i.count, 0)
-      const short = amount - ((await db.pantry.get(ingredientId))?.amount ?? 0) - listed
+      // Food meant for planned dinners is not free for other meals.
+      const free = ((await db.pantry.get(ingredientId))?.amount ?? 0) + listed - (reserved.get(ingredientId) ?? 0)
+      const short = amount - Math.max(0, free)
       if (short <= 0) continue
       const packs = await db.packages.where('ingredientId').equals(ingredientId)
         .filter((p) => p.store === store).sortBy('size')

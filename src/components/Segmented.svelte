@@ -32,10 +32,10 @@
   }
   .group {
     display: flex;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
   }
   button { min-width: 48px; height: 48px; padding: 0 14px; border-radius: 9px; color: var(--muted); font-weight: 600; }
-  button[aria-pressed='true'] { background: var(--raised); color: var(--accent); }
+  button[aria-pressed='true'] { background: var(--raised); color: var(--text); }
 </style>

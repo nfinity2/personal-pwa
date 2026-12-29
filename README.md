@@ -14,12 +14,13 @@ All on neli vahekaarti: Täna, Trenn, Toit ja Pood. Seaded avanevad Täna-vaate 
 
 ### Täna
 
-- Kuupäev ja tervitus, kui oled profiilis nime kirja pannud.
-- Kool: nupp „Ava tunniplaan“. Kui linki pole, näed „Lisa tunniplaani link“.
-- Õhtusöök: tänane roog menüüst. „Ava menüü“, „Märgi tehtuks“ ja „Võta tagasi“.
+- Kalorid: ketas näitab, kui palju päeva eesmärgist täis on. Kirjuta väljale „Lisa kcal“ näiteks 600 ja see liidetakse juurde.
+- Ülal on viimased seitse päeva. Puuduta päeva ja saad ka selle kaloreid lisada või parandada („Muuda päeva summat“). Näha on lõppenud päevade keskmine.
+- Õhtusöök: tänane roog menüüst. „Tehtud ja söödud“ võtab ained kapist ja lisab kalorid, „Võta tagasi“ taastab mõlemad.
 - Trenn: viimase trenni harjutused ja järgmine sinu enda trenn, mis on kõige kauem tegemata. „Alusta“ avab selle kohe.
+- Kaal: „Kaal täna“ ja seitsme päeva keskmine.
+- „Ava tunniplaan“. Kui linki pole, näed „Lisa tunniplaani link“.
 - Kui viimane varukoopia on üle kahe nädala vana, näed meeldetuletust ja nuppu „Tee varukoopia“.
-- Kalorid: kirjuta väljale „Täna söödud“ päeva kalorid ja näed, kui palju eesmärgist puudu on.
 
 ### Trenn
 
@@ -33,7 +34,9 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - Puhkuse taimeril on „+30 s“ ja „Lõpeta“.
 - Kui eelmine kord tulid kõik seeriad täis, pakub rakendus suuremat kaalu („Proovi … kg“).
 - „Jäta tänased harjutused trennina meelde“: anna nimi ja vajuta „Jäta meelde“. Salvestatud trenn ilmub jaotisse „Minu trennid“ ja avaneb ühe puudutusega.
-- „Vaata arengut“: iga harjutuse raskeim seeria ajas, sinu parim tulemus ja kehakaalu graafik.
+- „Rekord“ ilmub seeria juurde, kui tõstsid rohkem kui kunagi varem või tegid sama raskusega rohkem kordusi.
+- „Vaata arengut“: sinu parim tulemus, kehakaal ja iga harjutuse graafik. „Jõud“ on hinnang, kui palju tõstaksid ühe korra (arvutatud raskusest ja kuni 12 kordusest), „Kilod“ on trenni raskeim seeria.
+- „Ajalugu“: kõik trennipäevad. Vanu seeriaid saab muuta ja tühistada ning ununenud trenni tagantjärele lisada.
 - Kui parim tulemus on kuu aega paigal seisnud, on see „Vaata arengut“ lehel kirjas.
 - Trenni jagamine: „Muuda harjutusi“, „Saada“. Sõber kleebib sõnumi kohta „Lisa sõbra trenn“. Sinu raskusi ega tulemusi sõnumis pole.
 - „Muuda harjutusi“: nimi, seeriad, korduste vahemik, puhkus ja kaalu samm. Seal saab harjutuse peita või taastada ja salvestatud trenni kustutada.
@@ -49,16 +52,19 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - „Vaheta õhtusöök“ asendab ühe õhtu roa, näitab hinnavahet ja uuendab ostunimekirja.
 - Profiilis „Menüüst välja“ märgitud ainetega retsepte menüüsse ei panda.
 - Puuduva hinnaga retseptid jäävad välja. Rakendus näitab, mis hinnad puudu on.
-- „Märgi tehtuks“ võtab ained kapist maha. „Võta tagasi“ paneb need tagasi.
+- „Tehtud ja söödud“ võtab ained kapist maha ja lisab kalorid selle päeva alla. „Võta tagasi“ taastab mõlemad.
 - Lehe lõpus on „Nädala nõuandja“.
 
 **Retseptid**
 
 - Jaotus toidukorra järgi (Hommik, Õhtu, Vahepala) ja kalorite järgi: alla 500, 500–899 ja vähemalt 900 kcal.
-- „Lisa ained ostunimekirja“ lisab retsepti puuduvad ained.
+- Otsing leiab retsepti nime või koostisainete järgi, näiteks `muna juust`.
+- „Sõin selle“ lisab kalorid tänasesse ja võtab ained kapist. „Võta tagasi“ taastab mõlemad.
+- „Lisa ained ostunimekirja“ lisab retsepti puuduvad ained. Menüü õhtusöökideks mõeldud ained jäävad arvestusest välja.
 - Menüüsse lähevad ainult õhtusöögid, mis ületavad Seadetes määratud kalorite piiri.
-- Kaasas on 26 retsepti, mis valmivad pliidil, mikrolaineahjus või ilma kuumutamata. Kalorid ja valk on hinnangulised.
-- „Uus retsept“, „Muuda“ ja „Eemalda retsept“. Eemaldatud retsepti saab taastada.
+- Kaasas on 91 retsepti, mis valmivad pliidil, mikrolaineahjus või ilma kuumutamata. Kalorid ja valk on hinnangulised (≈).
+- Taldriku pilt joonistatakse retsepti koostisainetest.
+- „Lisa oma retsept“, „Muuda“ ja „Eemalda retsept“. Eemaldatud retsepti saab taastada.
 
 **Kapp**
 
@@ -153,7 +159,7 @@ Rakenduse enda failid ja uuendused tulevad GitHub Pagesist.
 - Menüü vaatab ainult retsepti koostisaineid. Jälgi ja maitseaineid see ei kontrolli: allergia korral loe pakendit.
 - Apple Healthiga ühendust pole.
 - Tunniplaan on ainult link. Rakendus tunde ei loe.
-- Kalorid kirjutad ise.
+- Kalorid lisad ise või retsepti alt. Muu toidu andmebaasi pole.
 - Tšekilt lugemist pole veel päris tšekiga proovitud.
 
 ## Arendajale
@@ -211,4 +217,4 @@ Aadress on siis `https://<kasutaja>.github.io/<repo>/`.
 
 ## Litsents
 
-Repos pole LICENSE-faili. Litsentsi pole määratud.
+Repos pole LICENSE-faili. Litsentsi pole määratud. Kaasas olev font Barlow Condensed on SIL Open Font License 1.1 all (`src/assets/fonts/OFL.txt`).

@@ -218,6 +218,19 @@ export interface ShoppingItem {
   order: number
 }
 
+/** Something added to a day's kcal by tapping, so that it can be taken back. */
+export interface Eaten {
+  id: string
+  date: string
+  /** Empty for a typed number. */
+  name: string
+  kcal: number
+  protein: number
+  /** What it took from the pantry. A planned dinner keeps that in the plan. */
+  used: Amount[]
+  at: string
+}
+
 /** One visit to a shop. */
 export interface Purchase {
   id: string
@@ -339,6 +352,7 @@ export const TABLES: Record<string, TableInfo> = {
   },
   trainingDays: { since: 3, isValid: shape({ id, name: str, exerciseIds: list(id) }) },
   purchases: { since: 5, isValid: shape({ id, date, cents: int, unpriced: int }) },
+  eaten: { since: 6, isValid: shape({ id, date, name: str, kcal: int, protein: int, used: list(amount), at: iso }) },
   weights: { since: 3, isValid: shape({ date, kg: num }) },
   images: {
     since: 3,
@@ -346,4 +360,4 @@ export const TABLES: Record<string, TableInfo> = {
   },
 }
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6

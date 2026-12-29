@@ -23,6 +23,7 @@
   import type { Exercise, SetLog } from '../../lib/db/schema'
   import { formatDecimal } from '../../lib/numbers'
   import type { Plan } from '../../lib/started'
+  import { isRecord } from '../../lib/progress'
   import { startRest, unlockAudio } from '../../lib/restTimer'
   import {
     deleteSet, lastSession, parseReps, parseWeight, prefill, saveSet, stepReps, stepWeight,
@@ -37,10 +38,12 @@
     today: string
     /** What was typed when the exercise was started. */
     plan?: Plan
+    /** Fixing a past day: no rest timer. */
+    past?: boolean
     /** Given while nothing is saved yet. */
     onremove?: () => void
   }
-  let { exercise, logs, today, plan, onremove }: Props = $props()
+  let { exercise, logs, today, plan, past = false, onremove }: Props = $props()
 
   // The parent keys this component by exercise and date.
   // svelte-ignore state_referenced_locally
@@ -50,7 +53,7 @@
 
   const last = $derived(lastSession(logs, exercise.id, today))
   const todaySets = $derived(logs.filter((l) => l.date === today).sort((a, b) => a.setIndex - b.setIndex))
-  const used = $derived(Math.max(plan ? plan.from + plan.entry.sets : exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
+  const used = $derived(Math.max(past ? 0 : plan ? plan.from + plan.entry.sets : exercise.sets, ...todaySets.map((s) => s.setIndex + 1)))
   const count = $derived(Math.max(used, draft.wanted))
   const rows = $derived(
     Array.from({ length: count }, (_, i) => ({ i, saved: todaySets.find((s) => s.setIndex === i) })),
@@ -116,7 +119,7 @@
     }
     lockedUntil = Date.now() + 600
     // Must happen inside the tap, before anything is awaited.
-    if (!saved) unlockAudio()
+    if (!saved && !past) unlockAudio()
     try {
       await saveSet(db, { exerciseId: exercise.id, date: today, setIndex: i, weightKg, reps: repCount })
     } catch (err) {
@@ -127,7 +130,7 @@
     }
     clearDraft(i)
     if (saved) editing = null
-    else startRest(exercise.restSec)
+    else if (!past) startRest(exercise.restSec)
   }
 
   function edit(i: number) {
@@ -188,9 +191,12 @@
                 <path d="m4 12.5 5 5L20 6.5" />
               </svg>
               {formatDecimal(saved.weightKg)}&nbsp;kg × {saved.reps}
+              {#if isRecord(saved, logs)}<span class="record">Rekord</span>{/if}
             </span>
+            <span class="tools">
             <button type="button" aria-label="Muuda seeriat {i + 1}" onclick={() => edit(i)}>Muuda</button>
             <button type="button" aria-label="Tühista seeria {i + 1}" onclick={() => undo(saved)}>Tühista</button>
+            </span>
           </div>
         {:else}
           <div class="entry">
@@ -237,7 +243,7 @@
 </section>
 
 <style>
-  section { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+  section { margin-top: 12px; padding: 20px 16px 8px; background: var(--surface); border-radius: 20px; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   h2 { min-width: 0; overflow-wrap: anywhere; }
   p { margin-top: 4px; }
@@ -266,27 +272,29 @@
     font-weight: 650;
   }
   .save:active { opacity: 0.75; }
-  .big { font-size: 24px; line-height: 1.2; }
+  .big { font: 600 30px/1.1 var(--display); }
   .saved {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     min-height: 52px;
     padding: 0 0 0 10px;
-    background: var(--surface);
+    background: var(--raised);
     border-radius: 10px;
   }
   .number { min-width: 22px; color: var(--muted); }
-  .value { flex: 1; display: flex; align-items: center; gap: 6px; font-weight: 650; white-space: nowrap; }
+  .record { padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: 600 13px/1.4 system-ui, sans-serif; }
+  .value { flex: 1; display: flex; align-items: center; gap: 6px; font: 600 22px/1.2 var(--display); white-space: nowrap; }
   svg { color: var(--accent); flex: none; }
-  .saved button { min-width: 48px; min-height: 48px; padding: 0 8px; color: var(--muted); font-size: 15px; }
+  .tools { margin-left: auto; white-space: nowrap; }
+  .saved button { min-width: 48px; min-height: 48px; padding: 0 6px; color: var(--muted); font-size: 15px; }
   .plain { min-height: 48px; color: var(--accent); font-weight: 600; }
   .extra { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; margin-top: 4px; }
   @media (max-width: 359px) {
     .entry { grid-template-columns: minmax(0, 1fr) 68px; gap: 6px; }
     .save { font-size: 14px; }
     .number { min-width: 18px; }
-    .value { gap: 4px; font-size: 16px; }
+    .value { gap: 4px; font-size: 20px; }
     .saved { padding-left: 8px; }
     .saved button { padding: 0 4px; font-size: 14px; }
   }

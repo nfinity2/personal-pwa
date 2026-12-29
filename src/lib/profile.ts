@@ -9,6 +9,12 @@ export interface WeightTrend {
   since: string | null
 }
 
+/** Mean of the last seven days, which hides daily swings. Null without entries. */
+export function weekAverage(logs: readonly WeightLog[], today: string): number | null {
+  const week = logs.filter((l) => l.date <= today && l.date > addDays(today, -7))
+  return week.length ? Math.round((week.reduce((sum, l) => sum + l.kg, 0) / week.length) * 10) / 10 : null
+}
+
 const MONTH_DAYS = 31
 
 export function weightTrend(logs: readonly WeightLog[], today: string): WeightTrend {

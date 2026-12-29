@@ -190,21 +190,22 @@
 <style>
   header { display: flex; align-items: center; gap: 4px; margin: 0 0 20px -14px; }
   header a { display: grid; place-items: center; width: 48px; height: 48px; color: var(--text); }
-  section + section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+  section { padding: 20px; background: var(--surface); border-radius: 20px; }
+  section + section { margin-top: 12px; }
   h2 { margin-bottom: 8px; }
   .url {
     width: 100%;
     height: 48px;
     margin: 6px 0;
     padding: 0 14px;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
   }
   .url::placeholder { color: var(--muted); }
   .url[aria-invalid='true'] { border-color: var(--danger); }
   .actions { display: grid; gap: 10px; margin: 16px 0 12px; }
-  .confirm { padding: 18px; background: var(--surface); border-radius: var(--radius); margin: 16px 0 12px; }
+  .confirm { margin: 16px 0 12px; }
   .confirm .actions { margin-bottom: 0; }
 
   .switch-row { display: flex; align-items: center; justify-content: space-between; min-height: 60px; }

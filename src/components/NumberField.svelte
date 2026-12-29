@@ -76,7 +76,7 @@
     height: 48px;
     padding: 0 12px;
     text-align: right;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
   }

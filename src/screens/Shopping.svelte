@@ -135,15 +135,16 @@
 
 <style>
   .summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-top: 14px; }
-  strong { font-size: 24px; }
+  strong { font: 600 34px/1.1 var(--display); }
   .note { margin-top: 4px; color: var(--accent); }
   .empty { margin-top: 14px; }
   .link { display: inline-flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; text-decoration: none; }
   h2 { margin: 20px 0 6px; }
-  ul { list-style: none; padding: 0; }
-  li { display: flex; align-items: center; border-top: 1px solid var(--line); }
-  li:last-child { border-bottom: 1px solid var(--line); }
-  li label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; cursor: pointer; }
+  ul { list-style: none; padding: 0 4px 0 16px; background: var(--surface); border-radius: 20px; }
+  li { display: flex; align-items: center; }
+  li + li { border-top: 1px solid var(--line); }
+  li label { padding-right: 12px; }
+  li label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding-block: 8px; cursor: pointer; }
   [type='checkbox'] { flex: none; width: 30px; height: 30px; accent-color: var(--accent); }
   .what { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
   .name { font-weight: 600; }
@@ -153,13 +154,14 @@
   .remove { flex: none; width: 48px; height: 48px; font-size: 26px; color: var(--muted); }
   .btn.primary { margin-top: 16px; }
   .hint { margin-top: 8px; }
-  form { display: grid; gap: 8px; margin-top: 12px; }
+  form { display: grid; gap: 8px; margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 20px; }
+  form h2 { margin-top: 0; }
   .pantry { display: flex; align-items: center; gap: 12px; min-height: 48px; }
   form input:not([type='checkbox']) {
     width: 100%;
     height: 48px;
     padding: 0 12px;
-    background: var(--surface);
+    background: var(--bg);
     border: 1px solid var(--line);
     border-radius: 10px;
     scroll-margin-bottom: 180px;
