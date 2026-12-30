@@ -3,12 +3,13 @@
   import { db } from '../../lib/db/db'
   import type { Ingredient, Package, Store } from '../../lib/db/schema'
   import {
-    isAlwaysHome, packageSize, parseReceipt, receiptRequest, saveReceipt, suggestPrices, type ReceiptItem, type ReceiptLine,
+    isAlwaysHome, isWeighed, packageSize, parseReceipt, receiptRequest, saveReceipt, suggestPrices, type ReceiptItem, type ReceiptLine,
   } from '../../lib/goods'
   import { formatMoney } from '../../lib/numbers'
   import { attempt, parsePrice, parseWhole, STORES, today } from '../../lib/recipes'
   import Segmented from '../Segmented.svelte'
   import Sheet from '../Sheet.svelte'
+  import { daysBetween } from '../../lib/dates'
 
   interface Props {
     store: Store
@@ -28,6 +29,8 @@
     /** An ingredient id, NEW, or empty to skip the line. */
     ingredientId: string
     size: string
+    /** The size was read from the receipt or typed, so another store does not change it. */
+    fixed: boolean
     price: string
     /** Typed amount for the pantry; null follows size and count. */
     stock: string | null
@@ -48,9 +51,11 @@
   )
   const request = $derived(receiptRequest(goods))
   /** Unknown goods are counted in pieces, unless they were weighed. */
-  const newUnit = (line: ReceiptLine) => (Number.isInteger(line.count) ? 'tk' : (line.size?.unit ?? 'tk'))
+  const newUnit = (line: ReceiptLine) => (isWeighed(line) ? 'g' : 'tk')
   const unit = (row: Row) =>
     row.ingredientId === NEW ? newUnit(row.line) : (goods.find((i) => i.id === row.ingredientId)?.unit ?? 'tk')
+  /** Weighed goods that the pantry counts in pieces: only the user knows how many there were. */
+  const askPieces = (row: Row) => row.ingredientId !== NEW && row.ingredientId !== '' && unit(row) === 'tk' && isWeighed(row.line)
   const stockOf = (row: Row) =>
     row.stock ?? String(Math.round((parseWhole(row.size) ?? 0) * row.line.count) || '')
   let toPantry = $state(true)
@@ -59,13 +64,25 @@
   const used = (row: Row) => row.use && (toPantry || row.ingredientId !== NEW)
   const chosen = $derived(rows?.filter(used).length ?? 0)
 
+  function changeStore(next: Store) {
+    store = next
+    for (const row of rows ?? []) {
+      const ingredient = goods.find((i) => i.id === row.ingredientId)
+      if (ingredient && !row.fixed) row.size = String(packageSize(row.line, ingredient, packages, store).size ?? '')
+    }
+  }
+
   /** Fills in what depends on the chosen ingredient. */
   function choose(row: Row, id: string) {
     const ingredient = goods.find((i) => i.id === id)
     row.ingredientId = id
     row.use = id !== ''
     if (id === NEW) row.size = newUnit(row.line) === 'tk' ? '1' : String(row.line.size!.amount)
-    else if (ingredient) row.size = String(packageSize(row.line, ingredient, packages, store).size ?? '')
+    else if (ingredient) {
+      const { size, read } = packageSize(row.line, ingredient, packages, store)
+      row.size = String(size ?? '')
+      row.fixed = read
+    }
     row.already = stockedToday.has(id)
     row.stock = row.already ? '' : null
   }
@@ -80,11 +97,12 @@
     message = ''
     if (receipt.store) store = receipt.store
     stockedToday = new Set(
-      (await db.pantry.toArray()).filter((p) => p.updated === $today).map((p) => p.ingredientId),
+      (await db.pantry.toArray()).filter((p) => daysBetween(p.updated, $today) <= 1).map((p) => p.ingredientId),
     )
     rows = suggestPrices(receipt.lines, ingredients, packages, store).map((s) => {
       const row: Row = {
-        line: s, product: s.product, ingredientId: '', size: '', price: formatMoney(s.cents / 100), stock: null, use: false, already: false,
+        line: s, product: s.product, ingredientId: '', size: '', price: formatMoney(s.cents / 100), stock: null, use: false,
+        already: false, fixed: false,
       }
       const known = s.ingredientId !== null || isAlwaysHome(s.product, ingredients)
       choose(row, s.ingredientId ?? (known ? '' : NEW))
@@ -133,10 +151,17 @@
   async function save() {
     const items: ReceiptItem[] = []
     for (const row of rows!.filter(used)) {
-      const size = parseWhole(row.size)
-      const cents = parsePrice(row.price)
+      const pieces = askPieces(row) ? parseWhole(row.stock ?? '') : null
+      if (askPieces(row) && !pieces) {
+        message = `${row.product}: kirjuta, mitu tükki ostsid.`
+        return
+      }
+      const price = parsePrice(row.price)
       const typed = toPantry ? stockOf(row).trim() : ''
       const stock = typed ? parseWhole(typed) : 0
+      const size = pieces ? 1 : parseWhole(row.size)
+      const total = (price ?? 0) * row.line.count
+      const cents = price && pieces ? Math.max(1, Math.round(total / pieces)) : price
       if (!row.ingredientId || !size || !cents) {
         message = `${row.product}: vali aine ning sisesta suurus ja hind.`
         return
@@ -147,6 +172,7 @@
       }
       items.push({
         ingredientId: row.ingredientId === NEW ? null : row.ingredientId, name: row.product, unit: unit(row), size, cents, stock,
+        paid: pieces || row.stock === null ? total : (cents * (stock ?? 0)) / size,
       })
     }
     busy = true
@@ -160,7 +186,7 @@
 
 <Sheet title="Loe tšekk sisse" {onclose}>
   {#if rows}
-    <Segmented label="Pood" options={STORES} value={store} onselect={(s) => (store = s)} />
+    <Segmented label="Pood" options={STORES} value={store} onselect={changeStore} />
     <label class="use">
       <input type="checkbox" bind:checked={toPantry} />
       <span>Pane ostud kappi</span>
@@ -184,26 +210,30 @@
           </select>
           {#if row.ingredientId}
             <div class="numbers">
-              {#if row.ingredientId !== NEW}
+              {#if row.ingredientId !== NEW && !askPieces(row)}
                 <label>
                   Pakend
-                  <span><input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Suurus: {row.product}" bind:value={row.size} /> {unit(row)}</span>
+                  <span><input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Suurus: {row.product}" bind:value={row.size}
+                    oninput={() => (row.fixed = true)} /> {unit(row)}</span>
                 </label>
               {/if}
               <label>
-                Hind
+                {askPieces(row) ? 'Kilohind' : 'Hind'}
                 <span><input class="box num" type="text" inputmode="decimal" autocomplete="off" aria-label="Hind: {row.product}" bind:value={row.price} /> €</span>
               </label>
-              {#if toPantry}
+              {#if toPantry || askPieces(row)}
                 <label>
-                  Kappi
+                  {askPieces(row) ? 'Mitu tükki' : 'Kappi'}
                   <span><input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Kappi: {row.product}"
-                    value={stockOf(row)} oninput={(e) => (row.stock = e.currentTarget.value)} /> {unit(row)}</span>
+                    value={stockOf(row)} oninput={(e) => {
+                      row.stock = e.currentTarget.value
+                      if (askPieces(row)) row.use = row.stock !== ''
+                    }} /> {unit(row)}</span>
                 </label>
               {/if}
             </div>
             {#if toPantry && row.already}
-              <p class="small note">Seda on täna juba kappi lisatud. Kirjuta kogus ainult siis, kui see on uus ost.</p>
+              <p class="small note">Seda lisati kappi hiljuti. Kirjuta kogus ainult siis, kui see on uus ost.</p>
             {/if}
           {/if}
         </li>

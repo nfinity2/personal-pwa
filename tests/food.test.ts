@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBackup, parseBackup } from '../src/lib/db/backup'
 import { AppDb } from '../src/lib/db/db'
+import { isTypical } from '../src/lib/typicalPrices'
 import { updateSettings } from '../src/lib/db/settings'
 import { createPlan, finishShopping, loadPlan, planDates, savePrice, setCooked } from '../src/lib/food'
 
@@ -34,7 +35,17 @@ describe('planDates', () => {
 })
 
 describe('plan to pantry', () => {
+  it('plans with approximate prices, marks them on the list and never saves them', async () => {
+    const r = await createPlan(db, MON)
+    expect(r.status).toBe('ok')
+    const list = await db.shopping.toArray()
+    expect(list.length).toBeGreaterThan(0)
+    expect(list.every(isTypical)).toBe(true)
+    expect(await db.packages.filter((p) => p.priceCents !== null).count()).toBe(0)
+  })
+
   it('changes nothing without prices and lists every missing recipe', async () => {
+    await db.packages.clear()
     const r = await createPlan(db, MON)
     expect(r.status).toBe('no-plan')
     expect(r.missingPrices).toHaveLength(30)
@@ -110,7 +121,7 @@ describe('plan to pantry', () => {
 
   it('lists unpriced coffee milk without adding it to the total', async () => {
     await priceAll()
-    await savePrice(db, 'rimi-piim', null)
+    await db.packages.where('ingredientId').equals('piim').delete()
     const r = await createPlan(db, MON)
     const milk = (await db.shopping.toArray()).find((x) => x.ingredientId === 'piim')
     expect(milk).toMatchObject({ size: 1000, count: 1, priceCents: null })

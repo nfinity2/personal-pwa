@@ -7,6 +7,7 @@ import { putBack, readPantry, savePantry, stock, take } from './pantry'
 import { planDinners, type PlannerResult } from './planner/planner'
 import { InputError } from './inputError'
 import { toPurchase } from './purchase'
+import { withTypicalPrices } from './typicalPrices'
 
 /** Coffee milk is bought as this ingredient, so it must not be deleted. */
 export const COFFEE_MILK_ID = 'piim'
@@ -71,7 +72,7 @@ export function createPlan(db: AppDb, today = localDate()): Promise<PlannerResul
       budgetCents: settings.budgetCents,
       recipes: await db.recipes.toArray(),
       ingredients,
-      packages: await db.packages.toArray(),
+      packages: withTypicalPrices(await db.packages.toArray()),
       pantry: Object.fromEntries([...pantry.values()].map((p) => [p.ingredientId, p.amount])),
       coffeeMilk: settings.coffeeMilk
         ? { ingredientId: COFFEE_MILK_ID, amount: settings.coffeeMilkMl }
@@ -149,7 +150,7 @@ async function openSwap(db: AppDb, weekStart: string, date: string, today: strin
   const settings = await getSettings(db)
   const recipes = await db.recipes.toArray()
   const ingredients = await db.ingredients.toArray()
-  const packages = await db.packages.toArray()
+  const packages = withTypicalPrices(await db.packages.toArray())
   const shopping = await db.shopping.toArray()
   const pantry = await readPantry(db)
   const bought = shopping.filter((i) => i.checked && i.source === 'plan')

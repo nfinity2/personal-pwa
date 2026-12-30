@@ -3,7 +3,8 @@ export interface Offer {
   packageId: string
   size: number
   priceCents: number
-  priceDate: string
+  /** Null for an approximate price. */
+  priceDate: string | null
 }
 
 export interface OfferCount extends Offer {

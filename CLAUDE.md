@@ -10,7 +10,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - No backend, accounts, analytics or scraping. No network requests at runtime
   beyond the app's own files. The weekly advisor only builds a question that the
   user shares with an AI app of their choice; never add API keys.
-- Never invent grocery prices. Seeded prices stay empty.
+- Never invent grocery prices. Seeded prices stay empty. `typicalPrices.ts` holds prices
+  that were really listed; the user asked for them. They are always shown as approximate
+  and never written to `packages`. Do not collect prices from sites that forbid it.
 - No personal data or secrets in the repo.
 - UI text in Estonian. Code, comments and docs in English.
 - After each phase: `npm run verify`, commit, push, then give phone test steps.
@@ -64,6 +66,8 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - `saveReceipt` stores prices, stocks the pantry, takes the goods off the list and
   records one purchase, so "Ostud tehtud" must not follow for the same goods. Stock
   that was updated today is left for the user to confirm, against double counting.
+- `withTypicalPrices` fills missing prices when calculating. A price without a
+  `priceDate` is approximate, on the shopping list too; an own price replaces it.
 - `swapDinner` changes one dinner and renews the list with the planner's `fixed`
   dinners. Leaving goods from the list always goes through `bank`, which records
   what they cost in `purchases`.

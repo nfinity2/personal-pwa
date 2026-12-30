@@ -72,7 +72,7 @@ export function planDinners(input: PlannerInput): PlannerResult {
 
   const offers = new Map<string, Offer[]>()
   for (const p of input.packages) {
-    if (p.store !== store || p.priceCents === null || p.priceDate === null) continue
+    if (p.store !== store || p.priceCents === null) continue
     const offer = { packageId: p.id, size: p.size, priceCents: p.priceCents, priceDate: p.priceDate }
     offers.set(p.ingredientId, [...(offers.get(p.ingredientId) ?? []), offer])
   }

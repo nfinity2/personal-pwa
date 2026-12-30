@@ -9,6 +9,7 @@
   import { addOwnItem, removeItem } from '../lib/goods'
   import { formatCents } from '../lib/numbers'
   import { attempt, setChecked } from '../lib/recipes'
+  import { isTypical } from '../lib/typicalPrices'
 
   const query = live(async () => ({
     items: await db.shopping.toArray(),
@@ -36,6 +37,7 @@
 
   const sum = (list: ShoppingItem[]) => list.reduce((s, i) => s + (i.priceCents ?? 0) * i.count, 0)
   const unpriced = $derived(items.filter((i) => i.priceCents === null).length)
+  const approximate = $derived(items.some(isTypical))
   const ticked = $derived(items.filter((i) => i.checked))
 
   let name = $state('')
@@ -86,9 +88,12 @@
 {#if data}
   {#if items.length}
     <p class="summary">
-      <strong>Kokku {formatCents(sum(items))}</strong>
+      <strong>Kokku {approximate ? 'umbes ' : ''}{formatCents(sum(items))}</strong>
       <span class="muted">korvis {ticked.length}/{items.length}, {formatCents(sum(ticked))}</span>
     </p>
+    {#if approximate}
+      <p class="muted small approx">≈ on ligikaudne hind. Pärast poodi loe tšekk sisse, siis saad päris hinnad.</p>
+    {/if}
     {#if unpriced}
       <p class="small note">{unpriced} kaubal pole hinda, seega summa pole täielik.</p>
     {/if}
@@ -114,7 +119,7 @@
                 {/if}
               </span>
               <span class={['price', { muted: item.priceCents === null }]}>
-                {item.priceCents === null ? 'hinnata' : formatCents(item.priceCents * item.count)}
+                {item.priceCents === null ? 'hinnata' : (isTypical(item) ? '≈ ' : '') + formatCents(item.priceCents * item.count)}
               </span>
             </label>
             {#if item.source === 'manual'}
@@ -178,6 +183,7 @@
   .done .name { text-decoration: line-through; }
   .remove { flex: none; width: 48px; height: 48px; font-size: 26px; color: var(--muted); }
   .btn.primary { margin-top: 16px; }
+  .approx { margin-top: 8px; }
   .hint { margin-top: 8px; }
   .btn.receipt { margin: 16px 0 8px; }
   form { display: grid; gap: 8px; margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 20px; }

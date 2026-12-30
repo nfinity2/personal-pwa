@@ -12,6 +12,7 @@
   import Advisor from './Advisor.svelte'
   import SwapDinner from './SwapDinner.svelte'
   import RecipeView from './RecipeView.svelte'
+  import { isTypical, withTypicalPrices } from '../../lib/typicalPrices'
 
   const query = $derived.by(() => {
     const day = $today
@@ -20,7 +21,7 @@
       plan: await loadPlan(db, day),
       recipes: await db.recipes.toArray(),
       ingredients: await db.ingredients.toArray(),
-      packages: await db.packages.toArray(),
+      packages: withTypicalPrices(await db.packages.toArray()),
       pantry: await db.pantry.toArray(),
       shopping: await db.shopping.toArray(),
     }))
@@ -44,6 +45,8 @@
       name(a).localeCompare(name(b), 'et'),
     ),
   )
+  /** The total rests on prices that the user has not confirmed. */
+  const approximate = $derived(data?.shopping.some((i) => i.source === 'plan' && isTypical(i)) ?? false)
   const milkUnpriced = $derived.by(() => {
     if (!data?.settings.coffeeMilk) return false
     const store = data.plan?.store ?? data.settings.store
@@ -134,12 +137,15 @@
     </ul>
 
     <dl>
-      <div><dt>Ostud kokku</dt><dd class="total">{formatCents(plan.totalCents)}</dd></div>
+      <div><dt>Ostud kokku</dt><dd class="total">{approximate ? 'umbes ' : ''}{formatCents(plan.totalCents)}</dd></div>
       <div><dt>Pood</dt><dd>{storeName(plan.store)}</dd></div>
       <div><dt>Eelarve</dt><dd>{budget === null ? 'määramata' : formatCents(budget)}</dd></div>
     </dl>
     {#if budget !== null && plan.totalCents > budget}
       <p class="error shortfall">Eelarvest jääb puudu {formatCents(plan.totalCents - budget)}</p>
+    {/if}
+    {#if approximate}
+      <p class="muted small">Osa hindu on ligikaudsed. Tšeki sisselugemine asendab need päris hindadega.</p>
     {/if}
     {#if milkUnpriced}
       <p class="small">Kohvipiimal pole hinda, seega see pole summas.</p>

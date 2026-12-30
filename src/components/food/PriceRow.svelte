@@ -9,10 +9,12 @@
   interface Props {
     pack: Package
     ingredient: Ingredient
+    /** Approximate price in cents, used until the user enters one. */
+    typical: number | null
     onnext: (input: HTMLInputElement) => void
     onsize: () => void
   }
-  let { pack, ingredient, onnext, onsize }: Props = $props()
+  let { pack, ingredient, typical, onnext, onsize }: Props = $props()
   const id = $props.id()
 
   // While editing, keep the typed text so that saving never rewrites it.
@@ -41,6 +43,7 @@
   <label for={id}>{ingredient.name}</label>
   <span class="price">
     <input {id} class="box num" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off"
+      placeholder={typical === null ? undefined : `≈ ${formatMoney(typical / 100)}`}
       value={draft ?? shown} aria-invalid={invalid} {oninput} {onblur} onfocus={() => (error = '')}
       onkeydown={(e) => {
         if (e.key !== 'Enter') return

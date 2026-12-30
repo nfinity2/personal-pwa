@@ -9,11 +9,11 @@ let db: AppDb
 beforeEach(() => void (db = new AppDb('advisor-test')))
 afterEach(() => db.delete())
 
-it('works before anything is entered and shows no price', async () => {
+it('works before anything is entered and marks prices as approximate', async () => {
   const text = await loadQuestion(db, '2027-01-04')
-  expect(text).toContain('Minu sisestatud hinnad:\n- puuduvad')
+  expect(text).toMatch(/- Riis,? 1000 g: \d,\d\d\u00a0€ \(ligikaudne\)/)
   expect(text).toContain('Menüü:\n- pole koostatud')
-  expect(text).not.toContain('€')
+  expect(text).not.toMatch(/€ \(\d/)
 })
 
 it('contains the menu, pantry, list, own prices and stale stock', async () => {

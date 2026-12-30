@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDb } from '../src/lib/db/db'
 import { createPlan, savePrice } from '../src/lib/food'
 import {
-  addPantryText, isAlwaysHome, parsePantryLine, parseReceipt, receiptRequest, removeFromPantry, saveReceipt, saveReceiptPrices, suggestPrices,
+  addPantryText, isAlwaysHome, isWeighed, parsePantryLine, parseReceipt, receiptRequest, removeFromPantry, saveReceipt, saveReceiptPrices, suggestPrices,
 } from '../src/lib/goods'
 
 let db: AppDb
@@ -93,10 +93,10 @@ describe('receipts', () => {
     await db.pantry.put({ ingredientId: 'riis', amount: 300, updated: '2026-12-01' })
     const item = { name: '', unit: 'g' as const }
     const done = await saveReceipt(db, 'coop', [
-      { ...item, ingredientId: 'riis', size: 1000, cents: 200, stock: 1000 },
-      { ...item, ingredientId: 'hakkliha', size: 1000, cents: 800, stock: 456 },
-      { ...item, ingredientId: 'pasta', size: 500, cents: 100, stock: 0 },
-      { ingredientId: null, name: 'Leib', unit: 'tk', size: 1, cents: 150, stock: 2 },
+      { ...item, ingredientId: 'riis', size: 1000, cents: 200, stock: 1000, paid: 200 },
+      { ...item, ingredientId: 'hakkliha', size: 1000, cents: 800, stock: 456, paid: 364.8 },
+      { ...item, ingredientId: 'pasta', size: 500, cents: 100, stock: 0, paid: 100 },
+      { ingredientId: null, name: 'Leib', unit: 'tk', size: 1, cents: 150, stock: 2, paid: 300 },
     ], day)
     expect(done).toEqual({ prices: 3, stocked: 3 })
     const leib = await db.ingredients.filter((i) => i.name === 'Leib').first()
@@ -104,7 +104,7 @@ describe('receipts', () => {
     expect([(await db.pantry.get('hakkliha'))!.amount, (await db.pantry.get(leib!.id))!.amount]).toEqual([456, 2])
     expect(await db.pantry.get('pasta')).toBeUndefined()
     // One bag of rice is still missing; 456 g of a 500 g pack is enough.
-    expect((await db.shopping.toArray()).map((i) => [i.id, i.count])).toEqual([['a', 1], ['c', 1]])
+    expect((await db.shopping.toArray()).map((i) => [i.id, i.count, i.checked])).toEqual([['a', 1, false], ['c', 1, false]])
     // 2,00 + 0,456 x 8,00 + 2 x 1,50
     expect((await db.purchases.toArray()).map((p) => p.cents)).toEqual([865])
     expect((await db.packages.get('coop-riis'))!.priceCents).toBe(200)
@@ -115,12 +115,37 @@ describe('receipts', () => {
     expect(['Sool', 'Jodeeritud sool 1 kg', 'Soolapähklid'].map((p) => isAlwaysHome(p, all))).toEqual([true, true, false])
   })
 
+  it('takes ticked goods off the list first', async () => {
+    const row = { name: 'Piim', ingredientId: 'piim', size: 1000, count: 1, priceCents: null, priceDate: null }
+    await db.shopping.bulkAdd([
+      { ...row, id: 'plan', checked: false, source: 'plan', order: 0 },
+      { ...row, id: 'own', checked: true, source: 'manual', order: 1 },
+    ])
+    await saveReceipt(db, 'rimi', [
+      { ingredientId: 'piim', name: '', unit: 'ml', size: 1000, cents: 99, stock: 1000, paid: 99 },
+    ])
+    expect((await db.shopping.toArray()).map((i) => i.id)).toEqual(['plan'])
+  })
+
+  it('does not take a kilogram price for the price of a piece, nor a pie for cheese', async () => {
+    const { lines } = parseReceipt([
+      'Banaan; 1000 g; 1,29; 0,856', 'Kurk; 300 g; 1,49; 2 pakki', 'Juust-sink pirukas; 150 g; 1,19; 2',
+      'Jogurt Maitsestamata; 4 x 125 g; 1,59; 1', 'Lõhe; ; 19,99; 0,856', 'Pirn; ; 1,99; 1 kg',
+    ].join('\n'))
+    const all = suggestPrices(lines, await db.ingredients.toArray(), await db.packages.toArray(), 'coop')
+    expect(all.map((s) => [s.ingredientId, s.packageSize, s.sure, s.count])).toEqual([
+      ['banaan', null, false, 0.856], ['kurk', 1, true, 2], ['juust', 150, false, 2],
+      ['jogurt', 500, false, 1], [null, null, false, 0.856], [null, null, false, 1],
+    ])
+    expect(lines.slice(4).every(isWeighed)).toBe(true)
+  })
+
   it('changes nothing when one line cannot be saved', async () => {
     const salt = (await db.ingredients.filter((i) => i.always).first())!
     await expect(saveReceipt(db, 'coop', [
-      { ingredientId: 'riis', name: '', unit: 'g', size: 1000, cents: 200, stock: 1000 },
-      { ingredientId: null, name: salt.name, unit: 'tk', size: 1, cents: 100, stock: 1 },
-    ])).rejects.toThrow('vali aine')
+      { ingredientId: 'riis', name: '', unit: 'g', size: 1000, cents: 200, stock: 1000, paid: 200 },
+      { ingredientId: null, name: salt.name, unit: 'tk', size: 1, cents: 100, stock: 1, paid: 100 },
+    ])).rejects.toThrow('teises ühikus')
     expect(await db.pantry.get('riis')).toBeUndefined()
     expect((await db.packages.get('coop-riis'))!.priceCents).toBeNull()
   })

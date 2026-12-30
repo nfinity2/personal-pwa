@@ -212,7 +212,7 @@ export interface ReceiptLine {
 
 /** "2", "0,456 kg" or "456 g" of goods priced per kilogram. One when it cannot be read. */
 function readCount(text: string | undefined): number {
-  const m = new RegExp(`^(${NUMBER})\\s*(kg|g|tk)?$`, 'i').exec((text ?? '').trim())
+  const m = new RegExp(`^(${NUMBER})\\s*(kg|g|tk|x|pk|pakki?|pakendit?)?$`, 'i').exec((text ?? '').trim())
   const n = m ? parseDecimal(m[1]!)! / (m[2]?.toLowerCase() === 'g' ? 1000 : 1) : 0
   return n > 0 && n < 1000 ? n : 1
 }
@@ -222,7 +222,10 @@ const NOT_GOODS =
 
 function sizeIn(product: string): Quantity | null {
   const found = [...product.matchAll(new RegExp(String.raw`(${NUMBER})\s?(${UNIT})(?![\p{L}\d])`, 'giu'))].at(-1)
-  return found ? toQuantity(found[1]!, found[2]!) : null
+  const size = found ? toQuantity(found[1]!, found[2]!) : null
+  // A multipack such as "4 x 125 g".
+  const times = found && /(?<![\d.,])(\d{1,2})\s*[x×]\s*$/i.exec(product.slice(0, found.index))
+  return size && times && Number(times[1]) ? { ...size, amount: size.amount * Number(times[1]) } : size
 }
 
 const positiveCents = (text: string): number | null => parsePrice(text.replace(/€|eur/i, '')) ?? null
@@ -245,8 +248,13 @@ export function parseReceipt(text: string): { store: Store | null; lines: Receip
     const fields = line.split(/[;|]/).map((f) => f.trim())
     if (fields.length >= 3) {
       const cents = positiveCents(fields[2]!)
-      if (fields[0] && cents) 
-        lines.push({ product: fields[0], size: sizeIn(fields[1]!), cents, count: readCount(fields[3]), listed: true })
+      if (fields[0] && cents) {
+        const count = readCount(fields[3])
+        // Goods sold by weight are priced per kilogram, also when the size is left out.
+        const byWeight = !Number.isInteger(count) || /\d\s*k?g$/i.test(fields[3] ?? '')
+        const size = sizeIn(fields[1]!) ?? (byWeight ? { amount: 1000, unit: 'g' as const } : null)
+        lines.push({ product: fields[0], size, cents, count, listed: true })
+      }
       continue
     }
     if (NOT_GOODS.test(line)) {
@@ -288,16 +296,20 @@ export interface PriceSuggestion extends ReceiptLine {
   sure: boolean
 }
 
+/** Priced per kilogram: how many pieces it was is not on the receipt. */
+export const isWeighed = (line: ReceiptLine): boolean => line.size?.unit === 'g' && line.size.amount === 1000
+
 /** The package size in the ingredient's unit, read from the line or known from before. */
 export function packageSize(
   line: ReceiptLine, ingredient: Ingredient, packages: readonly Package[], store: Store,
 ): { size: number | null; read: boolean } {
   // The label shows the gross weight, the ingredient counts the drained one.
+  if (ingredient.unit === 'tk' && isWeighed(line)) return { size: null, read: false }
   const drained = /nõrutatud/i.test(ingredient.name)
   if (!drained && line.size?.unit === ingredient.unit) return { size: line.size.amount, read: true }
   const all = packages.filter((p) => p.ingredientId === ingredient.id)
-  // The user's own goods, such as "Leib 1 tk".
-  if (!all.length && ingredient.unit === 'tk') return { size: 1, read: true }
+  // Sold one by one, such as a cucumber or the user's own "Leib".
+  if (ingredient.unit === 'tk' && all.every((p) => p.size === 1)) return { size: 1, read: true }
   const known = all.filter((p) => p.store === store)
   return { size: known.length === 1 ? known[0]!.size : null, read: false }
 }
@@ -307,10 +319,13 @@ export function suggestPrices(
 ): PriceSuggestion[] {
   return lines.map((line) => {
     const goods = ingredients.filter((i) => !i.always)
-    const ingredient = findByName(line.product, goods) ?? findInProduct(line.product, goods)
+    const exact = findByName(line.product, goods)
+    const ingredient = exact ?? findInProduct(line.product, goods)
     if (!ingredient) return { ...line, ingredientId: null, packageSize: null, sure: false }
     const { size, read } = packageSize(line, ingredient, packages, store)
-    return { ...line, ingredientId: ingredient.id, packageSize: size, sure: read }
+    return { ...line, ingredientId: ingredient.id, packageSize: size,
+      // The list was asked to use the known names, so "Juust-sink pirukas" is not cheese.
+      sure: read && (exact !== undefined || !line.listed) }
   })
 }
 
@@ -348,6 +363,8 @@ export interface ReceiptItem {
   cents: number
   /** What goes to the pantry, 0 for nothing. */
   stock: number
+  /** What the stocked goods cost in total. */
+  paid: number
 }
 
 /**
@@ -371,13 +388,13 @@ export function saveReceipt(
       if (!id) {
         const known = findByName(item.name, await db.ingredients.toArray())
         // The same name in another unit cannot be added up.
-        if (known && (known.always || known.unit !== item.unit)) throw new InputError(`${item.name}: vali aine nimekirjast.`)
+        if (known && (known.always || known.unit !== item.unit)) throw new InputError(`${item.name} on kapis teises ühikus. Vali aine nimekirjast või jäta rida vahele.`)
         id = known?.id ?? newId()
         if (!known) await db.ingredients.add({ id, name: item.name, unit: item.unit, always: false, fresh: false })
       }
       putBack(pantry, [{ ingredientId: id, amount: item.stock }], today)
       pantry.get(id)!.updated = today
-      spent += (item.cents * item.stock) / item.size
+      spent += item.paid
       stocked++
       await takeOffList(db, id, item.stock)
     }
@@ -390,12 +407,15 @@ export function saveReceipt(
 /** Packages that are still missing stay on the list; a little less than a package does not. */
 async function takeOffList(db: AppDb, ingredientId: string, bought: number): Promise<void> {
   let left = bought
-  for (const item of await db.shopping.filter((i) => i.ingredientId === ingredientId).sortBy('order')) {
+  const items = await db.shopping.filter((i) => i.ingredientId === ingredientId).sortBy('order')
+  // Ticked goods are the ones that were bought.
+  for (const item of items.sort((a, b) => Number(b.checked) - Number(a.checked))) {
     if (left <= 0) return
     const size = item.size ?? left
     const count = Math.max(0, Math.round((size * item.count - left) / size))
     left -= size * item.count
-    if (count) await db.shopping.update(item.id, { count })
+    // Still ticked, the rest would be stocked as bought too.
+    if (count) await db.shopping.update(item.id, { count, checked: false })
     else await db.shopping.delete(item.id)
   }
 }

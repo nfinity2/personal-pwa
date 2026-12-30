@@ -5,6 +5,7 @@ import { formatWeekday } from './dates'
 import { weightTrend } from './profile'
 import { loadPlan, needsFreshnessCheck } from './food'
 import { formatCents, formatDecimal } from './numbers'
+import { withTypicalPrices } from './typicalPrices'
 
 export interface AdvisorData {
   settings: Settings
@@ -72,7 +73,7 @@ export function buildQuestion(data: AdvisorData, today: string): string {
       'ei midagi',
     ),
     list(
-      'Minu sisestatud hinnad',
+      'Hinnad (kuupäevaga on minu sisestatud)',
       data.prices.map((p) => `${amount(p.ingredientId, p.amount)}: ${formatCents(p.cents)} (${p.date})`),
       'puuduvad',
     ),
@@ -89,7 +90,8 @@ export function buildQuestion(data: AdvisorData, today: string): string {
 
 export async function loadQuestion(db: AppDb, today: string): Promise<string> {
   const settings = await getSettings(db)
-  const priced = await db.packages.filter((p) => p.store === settings.store && p.priceCents !== null).toArray()
+  const priced = withTypicalPrices(await db.packages.toArray())
+    .filter((p) => p.store === settings.store && p.priceCents !== null)
   return buildQuestion({
     settings,
     weightKg: weightTrend(await db.weights.toArray(), today).last?.kg ?? null,
@@ -99,7 +101,7 @@ export async function loadQuestion(db: AppDb, today: string): Promise<string> {
     pantry: await db.pantry.toArray(),
     shopping: await db.shopping.toArray(),
     prices: priced.map((p) => ({
-      ingredientId: p.ingredientId, amount: p.size, cents: p.priceCents!, date: p.priceDate ?? '',
+      ingredientId: p.ingredientId, amount: p.size, cents: p.priceCents!, date: p.priceDate ?? 'ligikaudne',
     })),
   }, today)
 }

@@ -73,7 +73,8 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 **Hinnad**
 
 - Kaks poodi: Rimi ja Coop.
-- Hinnad on alguses tühjad. Sisesta need ise või loe tšekilt.
+- Alguses kasutab rakendus ligikaudseid hindu (märk ≈), mis pärinevad Eesti poodide avalikest hindadest detsembris 2026. Need ei uuene ise. Sinu sisestatud või tšekilt loetud hind asendab ligikaudse kohe.
+- Seafileel ja räimefileel ligikaudset hinda pole.
 - Pakendite suurused on alguses hinnangulised. Suuruse muutmiseks puuduta seda.
 
 ### Pood
@@ -109,7 +110,7 @@ Esimene avamine vajab võrku. Pärast seda töötab rakendus ka ilma. Kui on uus
 
 1. Ava Seaded. Täida profiil ja toidu seaded. Soovi korral lisa tunniplaani link.
 2. Toit, Kapp: kirjuta, mis sul kodus on.
-3. Toit, Hinnad: vali pood ja sisesta hinnad.
+3. Toit, Hinnad: vali pood. Võid alustada ligikaudsete hindadega ja parandada neid tšekkidega.
 4. Toit, Menüü: „Koosta menüü“.
 5. Pood: märgi ostes kaubad ära ja vajuta „Ostud tehtud“ või loe hoopis tšekk sisse.
 6. Trenn: kirjuta esimene harjutus.

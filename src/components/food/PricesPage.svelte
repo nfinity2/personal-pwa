@@ -6,6 +6,7 @@
   import { STORES } from '../../lib/recipes'
   import Segmented from '../Segmented.svelte'
   import PackageSheet from './PackageSheet.svelte'
+  import { isTypical, withTypicalPrices } from '../../lib/typicalPrices'
   import PriceRow from './PriceRow.svelte'
   import ReceiptSheet from './ReceiptSheet.svelte'
 
@@ -28,6 +29,7 @@
   const rows = $derived(
     (data?.packages ?? []).filter((p) => p.store === store && ingredients.get(p.ingredientId)?.always === false),
   )
+  const typical = $derived(new Map(withTypicalPrices(data?.packages ?? []).map((p) => [p.id, isTypical(p) ? p.priceCents : null])))
   const done = $derived(rows.filter((p) => p.priceCents !== null).length)
 
   // The order is fixed on entering a store, so rows never move while prices are typed.
@@ -69,13 +71,13 @@
   <button type="button" class="btn receipt" onclick={() => { saved = ''; receiptOpen = true }}>Loe tšekk sisse</button>
   {#if saved}<p class="small" role="status">{saved}</p>{/if}
   <p class="progress">
-    <strong>{done}/{rows.length} hinda</strong>
-    <span class="muted small">Pakendi hind eurodes. Suuruse muutmiseks puuduta suurust.</span>
+    <strong>{done}/{rows.length} sinu hinda</strong>
+    <span class="muted small">Hall ≈ on ligikaudne hind, kuni sisestad enda oma või loed tšeki sisse. Suuruse muutmiseks puuduta suurust.</span>
   </p>
   <ul class="rows">
     {#each sorted as pack (pack.id)}
       <li>
-        <PriceRow {pack} ingredient={ingredients.get(pack.ingredientId)!} onnext={next}
+        <PriceRow {pack} typical={typical.get(pack.id) ?? null} ingredient={ingredients.get(pack.ingredientId)!} onnext={next}
           onsize={() => (editing = pack.id)} />
       </li>
     {/each}
