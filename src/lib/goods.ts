@@ -5,6 +5,7 @@ import { getSettings } from './db/settings'
 import { localDate } from './dates'
 import { reservedAmounts } from './food'
 import { newId } from './id'
+import { putBack, readPantry, savePantry } from './pantry'
 import { parseDecimal } from './numbers'
 import { addManualItem, InputError, parsePrice, setPantryAmount } from './recipes'
 
@@ -39,6 +40,12 @@ const sameName = (a: string, b: string) => words(a).join(' ') === words(b).join(
 export const findByName = (name: string, ingredients: readonly Ingredient[]): Ingredient | undefined =>
   ingredients.find((i) => i.name.trim().toLocaleLowerCase('et') === name.trim().toLocaleLowerCase('et')) ??
   ingredients.find((i) => words(i.name).length > 0 && sameName(i.name, name))
+
+/** Salt and spices are always at home, whatever the product is called: "Jodeeritud sool 1 kg". */
+export function isAlwaysHome(product: string, ingredients: readonly Ingredient[]): boolean {
+  const present = new Set(words(product))
+  return ingredients.some((i) => i.always && words(i.name).some((w) => present.has(w)))
+}
 
 /** The ingredient whose every word is in the product name. A longer name is a better match. */
 function findInProduct(product: string, ingredients: readonly Ingredient[]): Ingredient | undefined {
@@ -197,6 +204,17 @@ export interface ReceiptLine {
   size: Quantity | null
   /** Price of one package. */
   cents: number
+  /** Packages bought; a fraction for goods sold by weight. */
+  count: number
+  /** From the requested list, which holds only food. A plain receipt may have anything. */
+  listed: boolean
+}
+
+/** "2", "0,456 kg" or "456 g" of goods priced per kilogram. One when it cannot be read. */
+function readCount(text: string | undefined): number {
+  const m = new RegExp(`^(${NUMBER})\\s*(kg|g|tk)?$`, 'i').exec((text ?? '').trim())
+  const n = m ? parseDecimal(m[1]!)! / (m[2]?.toLowerCase() === 'g' ? 1000 : 1) : 0
+  return n > 0 && n < 1000 ? n : 1
 }
 
 const NOT_GOODS =
@@ -227,7 +245,8 @@ export function parseReceipt(text: string): { store: Store | null; lines: Receip
     const fields = line.split(/[;|]/).map((f) => f.trim())
     if (fields.length >= 3) {
       const cents = positiveCents(fields[2]!)
-      if (fields[0] && cents) lines.push({ product: fields[0], size: sizeIn(fields[1]!), cents })
+      if (fields[0] && cents) 
+        lines.push({ product: fields[0], size: sizeIn(fields[1]!), cents, count: readCount(fields[3]), listed: true })
       continue
     }
     if (NOT_GOODS.test(line)) {
@@ -241,8 +260,8 @@ export function parseReceipt(text: string): { store: Store | null; lines: Receip
       if (product && cents) {
         // Loose goods are priced per kilogram.
         const size = count[2]?.toLowerCase() === 'kg' ? { amount: 1000, unit: 'g' as const } : sizeIn(product)
-        if (priced) Object.assign(priced, { size, cents })
-        else lines.push({ product, size, cents })
+        if (priced) Object.assign(priced, { size, cents, count: readCount(count[1]) })
+        else lines.push({ product, size, cents, count: readCount(count[1]), listed: false })
       }
       product = priced = null
       continue
@@ -252,7 +271,7 @@ export function parseReceipt(text: string): { store: Store | null; lines: Receip
     const cents = item && !item[2] ? positiveCents(item[3]!) : null
     if (item && cents) {
       product = item[1]!
-      lines.push((priced = { product, size: sizeIn(product), cents }))
+      lines.push((priced = { product, size: sizeIn(product), cents, count: 1, listed: false }))
     } else {
       priced = null
       product = item || !/\p{L}/u.test(line) ? null : line
@@ -269,6 +288,20 @@ export interface PriceSuggestion extends ReceiptLine {
   sure: boolean
 }
 
+/** The package size in the ingredient's unit, read from the line or known from before. */
+export function packageSize(
+  line: ReceiptLine, ingredient: Ingredient, packages: readonly Package[], store: Store,
+): { size: number | null; read: boolean } {
+  // The label shows the gross weight, the ingredient counts the drained one.
+  const drained = /nõrutatud/i.test(ingredient.name)
+  if (!drained && line.size?.unit === ingredient.unit) return { size: line.size.amount, read: true }
+  const all = packages.filter((p) => p.ingredientId === ingredient.id)
+  // The user's own goods, such as "Leib 1 tk".
+  if (!all.length && ingredient.unit === 'tk') return { size: 1, read: true }
+  const known = all.filter((p) => p.store === store)
+  return { size: known.length === 1 ? known[0]!.size : null, read: false }
+}
+
 export function suggestPrices(
   lines: readonly ReceiptLine[], ingredients: readonly Ingredient[], packages: readonly Package[], store: Store,
 ): PriceSuggestion[] {
@@ -276,16 +309,8 @@ export function suggestPrices(
     const goods = ingredients.filter((i) => !i.always)
     const ingredient = findByName(line.product, goods) ?? findInProduct(line.product, goods)
     if (!ingredient) return { ...line, ingredientId: null, packageSize: null, sure: false }
-    // The label shows the gross weight, the ingredient counts the drained one.
-    const drained = /nõrutatud/i.test(ingredient.name)
-    const read = !drained && line.size?.unit === ingredient.unit ? line.size.amount : null
-    const known = packages.filter((p) => p.store === store && p.ingredientId === ingredient.id)
-    return {
-      ...line,
-      ingredientId: ingredient.id,
-      packageSize: read ?? (known.length === 1 ? known[0]!.size : null),
-      sure: read !== null,
-    }
+    const { size, read } = packageSize(line, ingredient, packages, store)
+    return { ...line, ingredientId: ingredient.id, packageSize: size, sure: read }
   })
 }
 
@@ -312,17 +337,80 @@ export function saveReceiptPrices(
   })
 }
 
+export interface ReceiptItem {
+  /** Null for goods the app does not know yet: they are only stocked, by name. */
+  ingredientId: string | null
+  name: string
+  /** Used only for new goods. */
+  unit: Unit
+  /** Contents and price of one package. */
+  size: number
+  cents: number
+  /** What goes to the pantry, 0 for nothing. */
+  stock: number
+}
+
+/**
+ * Saves the prices, stocks what was bought, takes it off the shopping list and
+ * notes what it cost, so that "Ostud tehtud" does not count it again.
+ */
+export function saveReceipt(
+  db: AppDb, store: Store, items: readonly ReceiptItem[], today = localDate(),
+): Promise<{ prices: number; stocked: number }> {
+  const tables = [db.packages, db.ingredients, db.pantry, db.shopping, db.purchases]
+  return db.transaction('rw', tables, async () => {
+    const prices = items.flatMap(({ ingredientId, size, cents }) => (ingredientId ? [{ ingredientId, size, cents }] : []))
+    await saveReceiptPrices(db, store, prices, today)
+
+    const pantry = await readPantry(db)
+    let spent = 0
+    let stocked = 0
+    for (const item of items) {
+      if (!item.stock) continue
+      let id = item.ingredientId
+      if (!id) {
+        const known = findByName(item.name, await db.ingredients.toArray())
+        // The same name in another unit cannot be added up.
+        if (known && (known.always || known.unit !== item.unit)) throw new InputError(`${item.name}: vali aine nimekirjast.`)
+        id = known?.id ?? newId()
+        if (!known) await db.ingredients.add({ id, name: item.name, unit: item.unit, always: false, fresh: false })
+      }
+      putBack(pantry, [{ ingredientId: id, amount: item.stock }], today)
+      pantry.get(id)!.updated = today
+      spent += (item.cents * item.stock) / item.size
+      stocked++
+      await takeOffList(db, id, item.stock)
+    }
+    await savePantry(db, pantry)
+    if (Math.round(spent)) await db.purchases.add({ id: newId(), date: today, cents: Math.round(spent), unpriced: 0 })
+    return { prices: prices.length, stocked }
+  })
+}
+
+/** Packages that are still missing stay on the list; a little less than a package does not. */
+async function takeOffList(db: AppDb, ingredientId: string, bought: number): Promise<void> {
+  let left = bought
+  for (const item of await db.shopping.filter((i) => i.ingredientId === ingredientId).sortBy('order')) {
+    if (left <= 0) return
+    const size = item.size ?? left
+    const count = Math.max(0, Math.round((size * item.count - left) / size))
+    left -= size * item.count
+    if (count) await db.shopping.update(item.id, { count })
+    else await db.shopping.delete(item.id)
+  }
+}
+
 /** Sent with the photo to the AI app the user prefers. */
 export const receiptRequest = (ingredients: readonly Ingredient[]): string =>
   [
-    'Loe pildil olevalt poetšekilt toidukaupade hinnad.',
+    'Loe pildil olevalt poetšekilt toidukaubad, nende hinnad ja kogused.',
     'Vasta ainult ridadega, ilma muu tekstita. Esimene rida: Pood: Rimi või Pood: Coop.',
-    'Seejärel iga kaup eraldi real kujul: nimi; pakendi suurus; ühe pakendi hind\nNäide kujust: Nimi; 500 g; 0,00',
+    'Seejärel iga kaup eraldi real kujul: nimi; pakendi suurus; ühe pakendi hind; mitu pakendit osteti\nNäide kujust: Nimi; 500 g; 0,00; 2',
     [
       'Reeglid:',
       '- Kui kaup vastab mõnele allolevale nimele, kasuta täpselt seda nime. Muidu kirjuta nimi nagu tšekil.',
       '- Hind on ühe pakendi hind ilma soodustuseta, mitte mitme paki summa.',
-      '- Kaalukauba suurus on 1000 g ja hind on kilohind.',
+      '- Kaalukauba suurus on 1000 g, hind on kilohind ja koguseks kirjuta kilod, näiteks 0,456.',
       '- Kui suurust tšekil pole, jäta see tühjaks. Nõrutatud kaupadel jäta suurus alati tühjaks.',
       '- Kui hinda pole selgelt näha, jäta rida välja. Ära paku midagi ise.',
     ].join('\n'),

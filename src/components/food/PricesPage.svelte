@@ -22,7 +22,7 @@
   const store = $derived(chosen ?? data?.settings.store ?? null)
   let editing = $state<string | null>(null)
   let receiptOpen = $state(false)
-  let savedCount = $state(0)
+  let saved = $state('')
 
   const ingredients = $derived(new Map(data?.ingredients.map((i) => [i.id, i])))
   const rows = $derived(
@@ -66,8 +66,8 @@
 
 {#if data && store}
   <Segmented label="Pood" options={STORES} value={store} onselect={(s) => (chosen = s)} />
-  <button type="button" class="btn receipt" onclick={() => { savedCount = 0; receiptOpen = true }}>Loe hinnad tšekilt</button>
-  {#if savedCount}<p class="small" role="status">Salvestatud hindu: {savedCount}.</p>{/if}
+  <button type="button" class="btn receipt" onclick={() => { saved = ''; receiptOpen = true }}>Loe tšekk sisse</button>
+  {#if saved}<p class="small" role="status">{saved}</p>{/if}
   <p class="progress">
     <strong>{done}/{rows.length} hinda</strong>
     <span class="muted small">Pakendi hind eurodes. Suuruse muutmiseks puuduta suurust.</span>
@@ -84,7 +84,7 @@
 
 {#if receiptOpen && data && store}
   <ReceiptSheet {store} ingredients={data.ingredients} packages={data.packages} onclose={() => (receiptOpen = false)}
-    onsaved={(s, count) => { chosen = s; savedCount = count; receiptOpen = false }} />
+    onsaved={(s, message) => { chosen = s; saved = message; receiptOpen = false }} />
 {/if}
 
 {#if open && openIngredient}

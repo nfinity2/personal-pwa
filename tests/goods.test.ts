@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppDb } from '../src/lib/db/db'
 import { createPlan, savePrice } from '../src/lib/food'
 import {
-  addPantryText, parsePantryLine, parseReceipt, receiptRequest, removeFromPantry, saveReceiptPrices, suggestPrices,
+  addPantryText, isAlwaysHome, parsePantryLine, parseReceipt, receiptRequest, removeFromPantry, saveReceipt, saveReceiptPrices, suggestPrices,
 } from '../src/lib/goods'
 
 let db: AppDb
@@ -43,12 +43,12 @@ describe('pantry text', () => {
 
 describe('receipts', () => {
   it('reads the requested format', () => {
-    expect(parseReceipt('Pood: Coop\nRiis; 1000 g; 1,99\nMunad; 10 tk; 2.49 €\nOad; ; 0,99\nVigane; 5 g; -')).toEqual({
+    expect(parseReceipt('Pood: Coop\nRiis; 1000 g; 1,99; 2\nMunad; 10 tk; 2.49 €\nOad; ; 0,99; 456 g\nVigane; 5 g; -')).toEqual({
       store: 'coop',
       lines: [
-        { product: 'Riis', size: { amount: 1000, unit: 'g' }, cents: 199 },
-        { product: 'Munad', size: { amount: 10, unit: 'tk' }, cents: 249 },
-        { product: 'Oad', size: null, cents: 99 },
+        { product: 'Riis', size: { amount: 1000, unit: 'g' }, cents: 199, count: 2, listed: true },
+        { product: 'Munad', size: { amount: 10, unit: 'tk' }, cents: 249, count: 1, listed: true },
+        { product: 'Oad', size: null, cents: 99, count: 0.456, listed: true },
       ],
     })
   })
@@ -58,9 +58,9 @@ describe('receipts', () => {
       'RIMI Eesti\nRiis pikateraline 1kg 1,99 B\nPiim 2,5% 1L 2,58 B\n2 tk x 1,29\nAllahindlus -0,50\nKartul pestud\n1,234 kg x 0,89 1,10 B\nMagus -0,30\nVahesumma 5,67\nKOKKU 5,17\nPangakaart 5,17')
     expect(store).toBe('rimi')
     expect(lines).toEqual([
-      { product: 'Riis pikateraline 1kg', size: { amount: 1000, unit: 'g' }, cents: 199 },
-      { product: 'Piim 2,5% 1L', size: { amount: 1000, unit: 'ml' }, cents: 129 },
-      { product: 'Kartul pestud', size: { amount: 1000, unit: 'g' }, cents: 89 },
+      { product: 'Riis pikateraline 1kg', size: { amount: 1000, unit: 'g' }, cents: 199, count: 1, listed: false },
+      { product: 'Piim 2,5% 1L', size: { amount: 1000, unit: 'ml' }, cents: 129, count: 2, listed: false },
+      { product: 'Kartul pestud', size: { amount: 1000, unit: 'g' }, cents: 89, count: 1.234, listed: false },
     ])
   })
 
@@ -79,6 +79,49 @@ describe('receipts', () => {
     expect(await riis()).toEqual([[800, 150]])
     await saveReceiptPrices(db, 'rimi', [{ ingredientId: 'riis', size: 800, cents: 160 }, { ingredientId: 'riis', size: 500, cents: 99 }], '2027-01-05')
     expect(await riis()).toEqual([[500, 99], [800, 160]])
+    expect((await db.packages.get('coop-riis'))!.priceCents).toBeNull()
+  })
+
+  it('stocks what was bought, takes it off the list and notes the cost once', async () => {
+    const day = '2027-01-04'
+    const list = (id: string, ingredientId: string, size: number, count: number, checked = false) => db.shopping.add({
+      id, name: id, ingredientId, size, count, priceCents: 500, priceDate: day, checked, source: 'plan', order: 0,
+    })
+    await list('a', 'riis', 1000, 2, true)
+    await list('b', 'hakkliha', 500, 1)
+    await list('c', 'munad', 10, 1)
+    await db.pantry.put({ ingredientId: 'riis', amount: 300, updated: '2026-12-01' })
+    const item = { name: '', unit: 'g' as const }
+    const done = await saveReceipt(db, 'coop', [
+      { ...item, ingredientId: 'riis', size: 1000, cents: 200, stock: 1000 },
+      { ...item, ingredientId: 'hakkliha', size: 1000, cents: 800, stock: 456 },
+      { ...item, ingredientId: 'pasta', size: 500, cents: 100, stock: 0 },
+      { ingredientId: null, name: 'Leib', unit: 'tk', size: 1, cents: 150, stock: 2 },
+    ], day)
+    expect(done).toEqual({ prices: 3, stocked: 3 })
+    const leib = await db.ingredients.filter((i) => i.name === 'Leib').first()
+    expect(await db.pantry.get('riis')).toEqual({ ingredientId: 'riis', amount: 1300, updated: day })
+    expect([(await db.pantry.get('hakkliha'))!.amount, (await db.pantry.get(leib!.id))!.amount]).toEqual([456, 2])
+    expect(await db.pantry.get('pasta')).toBeUndefined()
+    // One bag of rice is still missing; 456 g of a 500 g pack is enough.
+    expect((await db.shopping.toArray()).map((i) => [i.id, i.count])).toEqual([['a', 1], ['c', 1]])
+    // 2,00 + 0,456 x 8,00 + 2 x 1,50
+    expect((await db.purchases.toArray()).map((p) => p.cents)).toEqual([865])
+    expect((await db.packages.get('coop-riis'))!.priceCents).toBe(200)
+  })
+
+  it('knows that salt is always at home', async () => {
+    const all = await db.ingredients.toArray()
+    expect(['Sool', 'Jodeeritud sool 1 kg', 'Soolapähklid'].map((p) => isAlwaysHome(p, all))).toEqual([true, true, false])
+  })
+
+  it('changes nothing when one line cannot be saved', async () => {
+    const salt = (await db.ingredients.filter((i) => i.always).first())!
+    await expect(saveReceipt(db, 'coop', [
+      { ingredientId: 'riis', name: '', unit: 'g', size: 1000, cents: 200, stock: 1000 },
+      { ingredientId: null, name: salt.name, unit: 'tk', size: 1, cents: 100, stock: 1 },
+    ])).rejects.toThrow('vali aine')
+    expect(await db.pantry.get('riis')).toBeUndefined()
     expect((await db.packages.get('coop-riis'))!.priceCents).toBeNull()
   })
 

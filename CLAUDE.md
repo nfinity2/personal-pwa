@@ -61,6 +61,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - `goods.ts` reads free text: pantry notes (unknown goods become ingredients
   without packages) and receipts. The app has no image recognition; the user's AI
   app turns the photo into text, and prices are saved only after confirmation.
+- `saveReceipt` stores prices, stocks the pantry, takes the goods off the list and
+  records one purchase, so "Ostud tehtud" must not follow for the same goods. Stock
+  that was updated today is left for the user to confirm, against double counting.
 - `swapDinner` changes one dinner and renews the list with the planner's `fixed`
   dinners. Leaving goods from the list always goes through `bank`, which records
   what they cost in `purchases`.

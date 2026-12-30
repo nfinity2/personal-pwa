@@ -2,9 +2,11 @@
   import { untrack } from 'svelte'
   import { db } from '../../lib/db/db'
   import type { Ingredient, Package, Store } from '../../lib/db/schema'
-  import { parseReceipt, receiptRequest, saveReceiptPrices, suggestPrices, type ConfirmedPrice } from '../../lib/goods'
+  import {
+    isAlwaysHome, packageSize, parseReceipt, receiptRequest, saveReceipt, suggestPrices, type ReceiptItem, type ReceiptLine,
+  } from '../../lib/goods'
   import { formatMoney } from '../../lib/numbers'
-  import { attempt, parsePrice, parseWhole, STORES } from '../../lib/recipes'
+  import { attempt, parsePrice, parseWhole, STORES, today } from '../../lib/recipes'
   import Segmented from '../Segmented.svelte'
   import Sheet from '../Sheet.svelte'
 
@@ -13,16 +15,25 @@
     ingredients: Ingredient[]
     packages: Package[]
     onclose: () => void
-    onsaved: (store: Store, count: number) => void
+    onsaved: (store: Store, message: string) => void
   }
   let { store: initial, ingredients, packages, onclose, onsaved }: Props = $props()
 
+  /** Chosen for goods that are not in the list of ingredients. */
+  const NEW = 'uus'
+
   interface Row {
+    line: ReceiptLine
     product: string
+    /** An ingredient id, NEW, or empty to skip the line. */
     ingredientId: string
     size: string
     price: string
+    /** Typed amount for the pantry; null follows size and count. */
+    stock: string | null
     use: boolean
+    /** The pantry already got some today, so it may be the same purchase. */
+    already: boolean
   }
 
   let store = $state<Store>(untrack(() => initial))
@@ -36,10 +47,30 @@
     ingredients.filter((i) => !i.always).sort((a, b) => a.name.localeCompare(b.name, 'et')),
   )
   const request = $derived(receiptRequest(goods))
-  const unit = (id: string) => goods.find((i) => i.id === id)?.unit ?? ''
-  const chosen = $derived(rows?.filter((r) => r.use).length ?? 0)
+  /** Unknown goods are counted in pieces, unless they were weighed. */
+  const newUnit = (line: ReceiptLine) => (Number.isInteger(line.count) ? 'tk' : (line.size?.unit ?? 'tk'))
+  const unit = (row: Row) =>
+    row.ingredientId === NEW ? newUnit(row.line) : (goods.find((i) => i.id === row.ingredientId)?.unit ?? 'tk')
+  const stockOf = (row: Row) =>
+    row.stock ?? String(Math.round((parseWhole(row.size) ?? 0) * row.line.count) || '')
+  let toPantry = $state(true)
+  let stockedToday = $state.raw<ReadonlySet<string>>(new Set())
+  // Without the pantry there is nothing to do with goods the app does not know.
+  const used = (row: Row) => row.use && (toPantry || row.ingredientId !== NEW)
+  const chosen = $derived(rows?.filter(used).length ?? 0)
 
-  function read(source: string) {
+  /** Fills in what depends on the chosen ingredient. */
+  function choose(row: Row, id: string) {
+    const ingredient = goods.find((i) => i.id === id)
+    row.ingredientId = id
+    row.use = id !== ''
+    if (id === NEW) row.size = newUnit(row.line) === 'tk' ? '1' : String(row.line.size!.amount)
+    else if (ingredient) row.size = String(packageSize(row.line, ingredient, packages, store).size ?? '')
+    row.already = stockedToday.has(id)
+    row.stock = row.already ? '' : null
+  }
+
+  async function read(source: string) {
     text = source
     const receipt = parseReceipt(source)
     if (!receipt.lines.length) {
@@ -48,18 +79,23 @@
     }
     message = ''
     if (receipt.store) store = receipt.store
-    rows = suggestPrices(receipt.lines, ingredients, packages, store).map((s) => ({
-      product: s.product,
-      ingredientId: s.ingredientId ?? '',
-      size: s.packageSize === null ? '' : String(s.packageSize),
-      price: formatMoney(s.cents / 100),
-      use: s.sure,
-    }))
+    stockedToday = new Set(
+      (await db.pantry.toArray()).filter((p) => p.updated === $today).map((p) => p.ingredientId),
+    )
+    rows = suggestPrices(receipt.lines, ingredients, packages, store).map((s) => {
+      const row: Row = {
+        line: s, product: s.product, ingredientId: '', size: '', price: formatMoney(s.cents / 100), stock: null, use: false, already: false,
+      }
+      const known = s.ingredientId !== null || isAlwaysHome(s.product, ingredients)
+      choose(row, s.ingredientId ?? (known ? '' : NEW))
+      row.use = s.ingredientId ? s.sure : !known && s.listed
+      return row
+    })
   }
 
   async function paste() {
     try {
-      read(await navigator.clipboard.readText())
+      await read(await navigator.clipboard.readText())
     } catch (err) {
       console.warn(err)
       message = 'Lõikelauda ei saanud lugeda. Kleebi tekst allolevasse kasti.'
@@ -95,27 +131,44 @@
   }
 
   async function save() {
-    const prices: ConfirmedPrice[] = []
-    for (const row of rows!.filter((r) => r.use)) {
+    const items: ReceiptItem[] = []
+    for (const row of rows!.filter(used)) {
       const size = parseWhole(row.size)
       const cents = parsePrice(row.price)
+      const typed = toPantry ? stockOf(row).trim() : ''
+      const stock = typed ? parseWhole(typed) : 0
       if (!row.ingredientId || !size || !cents) {
         message = `${row.product}: vali aine ning sisesta suurus ja hind.`
         return
       }
-      prices.push({ ingredientId: row.ingredientId, size, cents })
+      if (stock === null) {
+        message = `${row.product}: kappi minev kogus peab olema täisarv.`
+        return
+      }
+      items.push({
+        ingredientId: row.ingredientId === NEW ? null : row.ingredientId, name: row.product, unit: unit(row), size, cents, stock,
+      })
     }
     busy = true
-    message = await attempt(() => saveReceiptPrices(db, store, prices))
+    message = await attempt(async () => {
+      const done = await saveReceipt(db, store, items, $today)
+      onsaved(store, `Salvestatud hindu: ${done.prices}. ${done.stocked ? `Kappi pandud: ${done.stocked}.` : ''}`)
+    })
     busy = false
-    if (!message) onsaved(store, prices.length)
   }
 </script>
 
-<Sheet title="Hinnad tšekilt" {onclose}>
+<Sheet title="Loe tšekk sisse" {onclose}>
   {#if rows}
     <Segmented label="Pood" options={STORES} value={store} onselect={(s) => (store = s)} />
-    <p class="muted small note">Salvestatakse ainult linnukesega read. Kontrolli, et hind on ühe pakendi oma.</p>
+    <label class="use">
+      <input type="checkbox" bind:checked={toPantry} />
+      <span>Pane ostud kappi</span>
+    </label>
+    <p class="muted small note">
+      Salvestatakse ainult linnukesega read. Hind on ühe pakendi oma.
+      {#if toPantry}Kappi pandu kaob ostunimekirjast ja summa läheb kulutustesse.{/if}
+    </p>
     <ul class="rows">
       {#each rows as row, i (i)}
         <li>
@@ -123,25 +176,42 @@
             <input type="checkbox" bind:checked={row.use} />
             <span>{row.product}</span>
           </label>
-          <select class="box" aria-label="Aine: {row.product}" bind:value={row.ingredientId}
-            onchange={() => (row.use = row.ingredientId !== '')}>
+          <select class="box" aria-label="Aine: {row.product}" value={row.ingredientId}
+            onchange={(e) => choose(row, e.currentTarget.value)}>
             <option value="">Jäta vahele</option>
+            {#if toPantry}<option value={NEW}>Uus asi, ainult kappi</option>{/if}
             {#each goods as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
           </select>
           {#if row.ingredientId}
             <div class="numbers">
-              <input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Suurus: {row.product}" bind:value={row.size} />
-              <span class="muted">{unit(row.ingredientId)}</span>
-              <input class="box num" type="text" inputmode="decimal" autocomplete="off" aria-label="Hind: {row.product}" bind:value={row.price} />
-              <span class="muted">€</span>
+              {#if row.ingredientId !== NEW}
+                <label>
+                  Pakend
+                  <span><input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Suurus: {row.product}" bind:value={row.size} /> {unit(row)}</span>
+                </label>
+              {/if}
+              <label>
+                Hind
+                <span><input class="box num" type="text" inputmode="decimal" autocomplete="off" aria-label="Hind: {row.product}" bind:value={row.price} /> €</span>
+              </label>
+              {#if toPantry}
+                <label>
+                  Kappi
+                  <span><input class="box num" type="text" inputmode="numeric" autocomplete="off" aria-label="Kappi: {row.product}"
+                    value={stockOf(row)} oninput={(e) => (row.stock = e.currentTarget.value)} /> {unit(row)}</span>
+                </label>
+              {/if}
             </div>
+            {#if toPantry && row.already}
+              <p class="small note">Seda on täna juba kappi lisatud. Kirjuta kogus ainult siis, kui see on uus ost.</p>
+            {/if}
           {/if}
         </li>
       {/each}
     </ul>
     <p class="error small" role="alert">{message}</p>
     <div class="stack">
-      <button type="button" class="btn primary" disabled={busy || !chosen} onclick={save}>Salvesta hinnad ({chosen})</button>
+      <button type="button" class="btn primary" disabled={busy || !chosen} onclick={save}>Salvesta ({chosen})</button>
       <button type="button" class="btn" onclick={() => { rows = null; message = '' }}>Tagasi</button>
     </div>
   {:else}
@@ -166,7 +236,7 @@
     <details>
       <summary>Kleebi tekst ise</summary>
       <textarea class="box" rows="6" aria-label="Tšeki tekst" bind:value={text}></textarea>
-      <button type="button" class="btn" disabled={!text.trim()} onclick={() => read(text)}>Loe hinnad</button>
+      <button type="button" class="btn" disabled={!text.trim()} onclick={() => read(text)}>Loe tekst</button>
     </details>
   {/if}
 </Sheet>
@@ -182,7 +252,10 @@
   .rows li { display: grid; gap: 8px; padding: 10px 0; }
   .use { display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; overflow-wrap: anywhere; }
   .use input { flex: none; width: 28px; height: 28px; accent-color: var(--accent); }
-  .numbers { display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 8px; }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
+  .numbers label { display: grid; gap: 4px; color: var(--muted); font-size: 15px; }
+  .numbers label > span { display: flex; align-items: center; gap: 5px; }
+  .numbers input { padding: 0 8px; font-size: 17px; color: var(--text); }
   .stack { display: grid; gap: 10px; margin-top: 12px; }
   summary { display: flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; cursor: pointer; }
   textarea.box { height: auto; padding: 12px; margin-bottom: 10px; resize: vertical; }

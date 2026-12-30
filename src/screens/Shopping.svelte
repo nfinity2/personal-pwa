@@ -1,8 +1,10 @@
 <script lang="ts">
   import { SvelteMap } from 'svelte/reactivity'
+  import ReceiptSheet from '../components/food/ReceiptSheet.svelte'
   import { db } from '../lib/db/db'
   import { live } from '../lib/db/live'
   import type { ShoppingItem } from '../lib/db/schema'
+  import { getSettings } from '../lib/db/settings'
   import { finishShopping } from '../lib/food'
   import { addOwnItem, removeItem } from '../lib/goods'
   import { formatCents } from '../lib/numbers'
@@ -11,6 +13,8 @@
   const query = live(async () => ({
     items: await db.shopping.toArray(),
     ingredients: await db.ingredients.toArray(),
+    packages: await db.packages.toArray(),
+    store: (await getSettings(db)).store,
   }))
   const data = $derived($query)
 
@@ -38,6 +42,8 @@
   let price = $state('')
   let toPantry = $state(true)
   let error = $state('')
+  let receiptOpen = $state(false)
+  let receiptSaved = $state('')
   let formError = $state('')
   let busy = $state(false)
   let nameInput = $state<HTMLInputElement>()
@@ -69,6 +75,12 @@
   }
 </script>
 
+{#snippet receipt()}
+  <button type="button" class={['btn receipt', { primary: !items.length }]}
+    onclick={() => { receiptSaved = ''; receiptOpen = true }}>Loe tšekk sisse</button>
+  <p class="small" role="status">{receiptSaved}</p>
+{/snippet}
+
 <h1>Pood</h1>
 
 {#if data}
@@ -81,7 +93,9 @@
       <p class="small note">{unpriced} kaubal pole hinda, seega summa pole täielik.</p>
     {/if}
   {:else}
-    <p class="empty">Ostunimekiri on tühi.</p>
+    <p class="empty">Käisid poes? Loe tšekk sisse: hinnad, kapp ja kulutused täituvad korraga.</p>
+    {@render receipt()}
+    <p class="muted">Ostunimekiri on tühi. See tekib menüüst või lisa kaup ise.</p>
     <a class="link" href="#/toit">Koosta menüü</a>
   {/if}
 
@@ -119,6 +133,8 @@
     <p class="muted small hint">Linnukesega toidud lähevad kappi, summa kulutustesse ja read kaovad nimekirjast.</p>
   {/if}
 
+  {#if items.length}{@render receipt()}{/if}
+
   <form onsubmit={add}>
     <h2>Lisa ise</h2>
     <label for="item-name">Kaup</label>
@@ -131,6 +147,15 @@
   </form>
 
   <a class="link" href="#/pood/kulutused">Vaata kulutusi</a>
+
+  {#if receiptOpen}
+    <!-- The shared field styles belong to this class. -->
+    <div class="food">
+      <ReceiptSheet store={data.store} ingredients={data.ingredients} packages={data.packages}
+        onclose={() => (receiptOpen = false)}
+        onsaved={(_, message) => { receiptSaved = message; receiptOpen = false }} />
+    </div>
+  {/if}
 {/if}
 
 <style>
@@ -154,6 +179,7 @@
   .remove { flex: none; width: 48px; height: 48px; font-size: 26px; color: var(--muted); }
   .btn.primary { margin-top: 16px; }
   .hint { margin-top: 8px; }
+  .btn.receipt { margin: 16px 0 8px; }
   form { display: grid; gap: 8px; margin-top: 24px; padding: 20px; background: var(--surface); border-radius: 20px; }
   form h2 { margin-top: 0; }
   .pantry { display: flex; align-items: center; gap: 12px; min-height: 48px; }

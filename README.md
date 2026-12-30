@@ -111,20 +111,22 @@ Esimene avamine vajab võrku. Pärast seda töötab rakendus ka ilma. Kui on uus
 2. Toit, Kapp: kirjuta, mis sul kodus on.
 3. Toit, Hinnad: vali pood ja sisesta hinnad.
 4. Toit, Menüü: „Koosta menüü“.
-5. Pood: märgi ostes kaubad ära ja vajuta „Ostud tehtud“.
+5. Pood: märgi ostes kaubad ära ja vajuta „Ostud tehtud“ või loe hoopis tšekk sisse.
 6. Trenn: kirjuta esimene harjutus.
 7. Seaded, Andmed: „Tee varukoopia“.
 
-## Hinnad tšekilt
+## Tšekk
 
 Rakenduses endas tehisaru pole ja pilte see ei loe. See koostab juhise, mille saadad koos pildiga oma AI-rakendusse.
 
-1. Ava Toit, Hinnad ja vajuta „Loe hinnad tšekilt“.
+1. Ava Pood (või Toit, Hinnad) ja vajuta „Loe tšekk sisse“.
 2. Vajuta „Vali tšeki pilt“, seejärel „Saada AI-le“.
 3. Kui pilti ei saa jagada, vajuta „Kopeeri ainult juhis“ ja lisa pilt AI-rakenduses ise.
-4. Kopeeri AI vastus, tule tagasi ja vajuta „Kleebi vastus“. Teksti saab kleepida ka käsitsi: „Kleebi tekst ise“, siis „Loe hinnad“.
-5. Kontrolli iga rida: pood, aine, suurus ja ühe pakendi hind.
-6. Vajuta „Salvesta hinnad“. Salvestatakse ainult linnukesega read.
+4. Kopeeri AI vastus, tule tagasi ja vajuta „Kleebi vastus“. Teksti saab kleepida ka käsitsi: „Kleebi tekst ise“, siis „Loe tekst“.
+5. Kontrolli iga rida: aine, pakendi suurus, ühe pakendi hind ja kui palju läheb kappi.
+6. Vajuta „Salvesta“. Salvestatakse ainult linnukesega read.
+
+Linnuke „Pane ostud kappi“ lisab kaubad kappi, võtab need ostunimekirjast maha ja kirjutab summa kulutustesse. Siis pole vaja „Ostud tehtud“ vajutada ega summat käsitsi lisada. Võta linnuke ära, kui tahad vana tšekiga ainult hindu uuendada. Kaup, mida Päevik ei tunne, läheb kappi oma nimega. Kui sama asja on täna juba kappi lisatud, jääb kogus tühjaks, et see topelt ei läheks.
 
 ## Nädala nõuandja
 
