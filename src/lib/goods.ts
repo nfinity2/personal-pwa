@@ -48,7 +48,7 @@ export function isAlwaysHome(product: string, ingredients: readonly Ingredient[]
 }
 
 /** The ingredient whose every word is in the product name. A longer name is a better match. */
-function findInProduct(product: string, ingredients: readonly Ingredient[]): Ingredient | undefined {
+export function findInProduct(product: string, ingredients: readonly Ingredient[]): Ingredient | undefined {
   const present = new Set(words(product))
   return ingredients
     .filter((i) => !i.always && words(i.name).length > 0 && words(i.name).every((w) => present.has(w)))

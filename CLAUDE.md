@@ -64,6 +64,9 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
 - `saveReceipt` stores prices, stocks the pantry, takes the goods off the list and
   records one purchase, so "Ostud tehtud" must not follow for the same goods. Stock
   that was updated today is left for the user to confirm, against double counting.
+- `importRecipe.ts` brings in a recipe the same way: it builds the question and reads
+  the pasted answer, never a web page. Imported recipes stay `estimated`; new
+  ingredients get unpriced packages with guessed sizes in both stores.
 - `swapDinner` changes one dinner and renews the list with the planner's `fixed`
   dinners. Leaving goods from the list always goes through `bank`, which records
   what they cost in `purchases`.

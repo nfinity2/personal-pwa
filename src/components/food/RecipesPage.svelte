@@ -17,6 +17,7 @@
   import { attempt, setArchived } from '../../lib/recipes'
   import Sheet from '../Sheet.svelte'
   import DishArt from './DishArt.svelte'
+  import ImportRecipe from './ImportRecipe.svelte'
   import RecipeView from './RecipeView.svelte'
 
   const query = live(async () => ({
@@ -84,6 +85,26 @@
       notice = added.length ? `Lisatud: ${added.join(', ')}.` : 'Kõik on juba kapis või nimekirjas.'
     })
   }
+
+  function show(id: string) {
+    openId = id
+    notice = ''
+    eaten = null
+  }
+
+  let importing = $state(false)
+  let imported = $state.raw<{ id: string; text: string } | null>(null)
+
+  function showImported(saved: { id: string; name: string; meal: Meal; unpriced: string[] }) {
+    importing = false
+    meal = lastMeal = saved.meal
+    search = lastSearch = ''
+    const prices = saved.meal === 'dinner' && saved.unpriced.length
+      ? ` Menüüsse saab selle panna, kui Hinnad lehel on hind: ${saved.unpriced.join(', ')}.` : ''
+    imported = { id: saved.id, text: `„${saved.name}“ on salvestatud.${prices}` }
+    window.scrollTo(0, 0)
+  }
+
   const open = $derived(active.find((r) => r.id === openId))
 
   async function archive(recipe: Recipe, value: boolean) {
@@ -102,12 +123,19 @@
     {/each}
   </div>
   {/if}
+  <div role="status">
+    {#if imported}
+      <p class="small notice">{imported.text}
+        <button type="button" class="link" onclick={() => show(imported!.id)}>Ava retsept</button>
+      </p>
+    {/if}
+  </div>
   {#each groups as group (group.value)}
   <h2>{group.label}</h2>
   <ul class="grid">
     {#each group.recipes as recipe (recipe.id)}
       <li>
-        <button type="button" class="open" onclick={() => { openId = recipe.id; notice = ''; eaten = null }}>
+        <button type="button" class="open" onclick={() => show(recipe.id)}>
           <span class="art"><DishArt {recipe} /></span>
           <span class="dish">{recipe.name}</span>
           <span class="muted small">
@@ -122,6 +150,7 @@
     <p class="muted">{words.length ? 'Selliseid retsepte ei leidnud.' : 'Siin pole veel ühtegi retsepti.'}</p>
   {/each}
   <a class="btn new" href="#/toit/retseptid/uus">Lisa oma retsept</a>
+  <button type="button" class="btn import" onclick={() => (importing = true)}>Too retsept lingilt või pildilt</button>
   <p class="error small" role="status">{error}</p>
 
   {#if archived.length}
@@ -137,6 +166,10 @@
       </ul>
     </details>
   {/if}
+{/if}
+
+{#if importing && data}
+  <ImportRecipe ingredients={data.ingredients} onclose={() => (importing = false)} onsaved={showImported} />
 {/if}
 
 {#if open}
@@ -165,6 +198,7 @@
   .meals [aria-pressed='true'] { background: var(--raised); color: var(--text); }
   h2 { margin: 24px 0 12px; }
   .new { margin-top: 24px; }
+  .import { margin-top: 8px; }
   .edit { display: grid; gap: 8px; margin-top: 24px; }
   .notice { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; min-height: 48px; }
   .notice .link { min-height: 48px; padding: 0; color: var(--accent); font-weight: 600; }

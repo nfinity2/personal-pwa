@@ -64,6 +64,19 @@ Valmis kavasid pole. Harjutused kirjutad ise.
 - Taldriku pilt joonistatakse retsepti koostisainetest.
 - „Lisa oma retsept“, „Muuda“ ja „Eemalda retsept“. Eemaldatud retsepti saab taastada.
 
+**Retsept lingilt või pildilt**
+
+Nii saad tuua retsepti näiteks Nami-Namist või TikTokist. Rakendus ise linke ei ava, retsepti loeb sinu AI-rakendus.
+
+1. Ava „Retseptid“ ja vajuta lehe lõpus „Too retsept lingilt või pildilt“.
+2. Kleebi link või retsepti tekst või vali ekraanipilt. TikToki videot AI alati avada ei saa. Siis kasuta ekraanipilti või video kirjelduse teksti.
+3. „Saada AI-le“ jagab selle koos valmis juhisega, näiteks Claude'i rakendusse. „Kopeeri ainult juhis“ sobib siis, kui lisad pildi AI-rakenduses ise.
+4. Kopeeri vastus, tule tagasi ja vajuta „Kleebi vastus“.
+5. Kontrolli nime, kaloreid, koguseid ja samme. Iga aine juures on kirjas, kas see on rakenduses olemas või „Uus aine“. Valikut saab muuta.
+6. „Salvesta retsept“ lisab retsepti ja uued ained. Kalorid ja valk on hinnangulised (≈).
+
+Uutel ainetel hinda pole ja pakendi suurus on hinnanguline. Õhtusöök pääseb menüüsse siis, kui kõigi ainete hinnad on Hinnad lehel olemas.
+
 **Kapp**
 
 - „Lisa kappi“: kirjuta iga asi eraldi reale, näiteks `Riis 500 g` või `Leib`.
