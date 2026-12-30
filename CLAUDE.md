@@ -65,9 +65,12 @@ Personal offline PWA for one user on an iPhone. Plan: `docs/PLAN.md`.
   app turns the photo into text, and prices are saved only after confirmation.
 - `saveReceipt` stores prices, stocks the pantry, takes the goods off the list and
   records one purchase, so "Ostud tehtud" must not follow for the same goods. Stock
-  that was updated today is left for the user to confirm, against double counting.
+  that was updated today or yesterday is left for the user to confirm, against double counting.
 - `withTypicalPrices` fills missing prices when calculating. A price without a
   `priceDate` is approximate, on the shopping list too; an own price replaces it.
+- `importRecipe.ts` brings in a recipe the same way: it builds the question and reads
+  the pasted answer, never a web page. Imported recipes stay `estimated`; new
+  ingredients get unpriced packages with guessed sizes in both stores.
 - `swapDinner` changes one dinner and renews the list with the planner's `fixed`
   dinners. Leaving goods from the list always goes through `bank`, which records
   what they cost in `purchases`.

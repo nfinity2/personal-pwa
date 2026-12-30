@@ -285,7 +285,7 @@
   .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
   .numbers label { display: grid; gap: 4px; color: var(--muted); font-size: 15px; }
   .numbers label > span { display: flex; align-items: center; gap: 5px; }
-  .numbers input { padding: 0 8px; font-size: 17px; color: var(--text); }
+  .numbers input { flex: 1; min-width: 0; padding: 0 8px; font-size: 17px; color: var(--text); }
   .stack { display: grid; gap: 10px; margin-top: 12px; }
   summary { display: flex; align-items: center; min-height: 48px; color: var(--accent); font-weight: 600; cursor: pointer; }
   textarea.box { height: auto; padding: 12px; margin-bottom: 10px; resize: vertical; }

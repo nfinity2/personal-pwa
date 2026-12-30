@@ -48,7 +48,7 @@ describe('receipts', () => {
       lines: [
         { product: 'Riis', size: { amount: 1000, unit: 'g' }, cents: 199, count: 2, listed: true },
         { product: 'Munad', size: { amount: 10, unit: 'tk' }, cents: 249, count: 1, listed: true },
-        { product: 'Oad', size: null, cents: 99, count: 0.456, listed: true },
+        { product: 'Oad', size: { amount: 1000, unit: 'g' }, cents: 99, count: 0.456, listed: true },
       ],
     })
   })
